@@ -1,29 +1,37 @@
-# Codemagic build config for DangQi (荡骑机车工作室) - builds an unsigned IPA
+# Codemagic build config for DangQi (荡骑机车工作室) — builds an unsigned IPA
 # without GitHub Actions. Connect this repo at https://codemagic.io
 # and start a build; the unsigned IPA appears as an artifact.
+#
+# NOTE on the build method: Codemagic's `xcode-project build-ipa` step prepares
+# code signing and needs certificates/profiles, so it does NOT fit an unsigned
+# build. Per Codemagic docs ("Building an unsigned native iOS app"), an unsigned
+# build uses xcodebuild with CODE_SIGNING_ALLOWED=NO — the same recipe that
+# already produced the working v1.0 IPA on GitHub Actions.
 workflows:
   ios-unsigned:
     name: iOS unsigned IPA
     max_build_duration: 60
+    instance_type: mac_mini_m2
     environment:
-      xcode: 16.2
-      cocoapods: default
+      xcode: latest
     scripts:
-      - name: Archive without signing
+      - name: Archive without code signing
         script: |
-          xcodebuild -project DangQi.xcodeproj \
+          xcodebuild archive \
+            -project DangQi.xcodeproj \
             -scheme DangQi \
             -configuration Release \
-            -destination 'generic/platform=iOS' \
             -archivePath $CM_BUILD_DIR/DangQi.xcarchive \
+            -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            archive
+            CODE_SIGNING_REQUIRED=NO
       - name: Package unsigned IPA
         script: |
+          APP_PATH="$CM_BUILD_DIR/DangQi.xcarchive/Products/Applications/DangQi.app"
+          test -d "$APP_PATH" || { echo "DangQi.app not found in archive"; exit 1; }
           mkdir -p $CM_BUILD_DIR/Payload
-          cp -r $CM_BUILD_DIR/DangQi.xcarchive/Products/Applications/DangQi.app $CM_BUILD_DIR/Payload/
-          cd $CM_BUILD_DIR && zip -r -q DangQi-unsigned.ipa Payload
+          cp -R "$APP_PATH" $CM_BUILD_DIR/Payload/
+          cd $CM_BUILD_DIR && zip -r -y DangQi-unsigned.ipa Payload
     artifacts:
       - $CM_BUILD_DIR/DangQi-unsigned.ipa
