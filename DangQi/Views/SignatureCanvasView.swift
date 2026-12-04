@@ -63,9 +63,22 @@ struct SignatureSheetView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
+            VStack(spacing: 12) {
+                Text("请在下方白色区域用手指签名")
+                    .font(.system(size: 14))
+                    .foregroundColor(Color.mutedText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // PKCanvasView 是 UIScrollView 的子类、没有内在尺寸，
+                // 必须给明确的弹性尺寸，否则在 VStack 里会缩成零高度、
+                // 看不见也写不上（v1.1.1 的真因）。
                 SignatureCanvasView(drawing: $draftDrawing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.white)
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                    )
                 HStack {
                     Button("清除") {
                         draftDrawing = PKDrawing()
@@ -74,12 +87,13 @@ struct SignatureSheetView: View {
                     .foregroundColor(Color.racingOrange)
                     .disabled(draftDrawing.strokes.isEmpty)
                     Spacer()
-                    Text(draftDrawing.strokes.isEmpty ? "请在空白处用手指签名" : "已签名，点右上角“完成”保存")
+                    Text(draftDrawing.strokes.isEmpty ? "未签名" : "已签名，点右上角“完成”保存")
                         .font(.system(size: 13))
                         .foregroundColor(Color.mutedText)
                 }
-                .padding()
             }
+            .padding()
+            .background(Color.garageBackground)
             .navigationTitle("客户签名")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
