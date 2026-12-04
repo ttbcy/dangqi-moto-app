@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 摩托车数据库：精确搜索车型与保养机油量（服务参考）。
+/// 摩托车数据库：模糊搜索车型与保养机油量（服务参考）。
 /// 传入 onSelect 时作为选择器使用（建档时选车型）；不传时为浏览模式。
 struct BikeDatabaseView: View {
     var onSelect: ((BikeModel) -> Void)? = nil
@@ -91,7 +91,7 @@ struct BikeDatabaseView: View {
         .background(Color.garageBackground)
         .navigationTitle(onSelect == nil ? "摩托车数据库" : "选择车型")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "搜品牌 / 车型 / 排量，如 Ninja 400")
+        .searchable(text: $searchText, prompt: "搜品牌 / 车型 / 排量，支持模糊搜，如 忍者400")
         .toolbar {
             if onSelect != nil {
                 ToolbarItem(placement: .cancellationAction) {
