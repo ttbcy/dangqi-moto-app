@@ -153,6 +153,78 @@ func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String
     return lines.joined(separator: "\n")
 }
 
+// MARK: - 微信分享（排除短信）
+
+/// 是否装了微信：需 Info.plist 里 LSApplicationQueriesSchemes 声明 weixin，
+/// 否则 canOpenURL 永远返回 false。
+func isWeChatInstalled() -> Bool {
+    guard let url = URL(string: "weixin://") else { return false }
+    return UIApplication.shared.canOpenURL(url)
+}
+
+/// 微信分享弹窗：UIActivityViewController 封装，分享同一份文案，
+/// 但把短信（信息）排除在外，分享框里根本不出现短信，不会再一点就进短信。
+/// ShareLink 没法指定 excludedActivityTypes，所以不用它。
+struct WeChatShareSheet: UIViewControllerRepresentable {
+    let text: String
+    /// 分享框关闭（选了应用或取消）时回调，调用方用来复位 sheet 状态
+    var onDismiss: (() -> Void)? = nil
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        controller.excludedActivityTypes = [.message]
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            onDismiss?()
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {
+        // iPad 上分享框以气泡形式弹出，需要锚点，否则会闪退
+        if let popover = uiViewController.popoverPresentationController, popover.sourceView == nil {
+            popover.sourceView = uiViewController.view
+            popover.sourceRect = CGRect(x: uiViewController.view.bounds.midX, y: uiViewController.view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
+        }
+    }
+}
+
+/// 微信分享按钮：点之前先判断装没装微信，没装弹提示、不打开分享框；
+/// 装了打开分享框（短信已排除）。按钮样式由调用方按原有样式传入。
+struct WeChatShareButton<Label: View>: View {
+    let text: String
+    let label: Label
+    @State private var showShareSheet = false
+    @State private var showNoWeChatAlert = false
+
+    init(text: String, @ViewBuilder label: () -> Label) {
+        self.text = text
+        self.label = label()
+    }
+
+    var body: some View {
+        Button {
+            if isWeChatInstalled() {
+                showShareSheet = true
+            } else {
+                showNoWeChatAlert = true
+            }
+        } label: {
+            label
+        }
+        .sheet(isPresented: $showShareSheet) {
+            WeChatShareSheet(text: text) {
+                showShareSheet = false
+            }
+        }
+        .alert("请先安装微信再分享", isPresented: $showNoWeChatAlert) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("这台手机上没有安装微信，装好微信后再分享。")
+        }
+    }
+}
+
 /// 一键分享：两个操作——复制文字 / 微信分享（系统分享框，不接微信 SDK）
 struct ShareButtonsView: View {
     let text: String
@@ -173,7 +245,7 @@ struct ShareButtonsView: View {
                         .background(Color.white.opacity(0.12))
                         .cornerRadius(12)
                 }
-                ShareLink(item: text) {
+                WeChatShareButton(text: text) {
                     Label("微信分享", systemImage: "square.and.arrow.up")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
@@ -183,7 +255,7 @@ struct ShareButtonsView: View {
                         .cornerRadius(12)
                 }
             }
-            Text("微信分享通过系统分享框发送，在里面选微信、再选联系人发过去。")
+            Text("点微信分享后，在分享框里选微信、再选联系人发过去（不会再跳到短信）。")
                 .font(.system(size: 12))
                 .foregroundColor(Color.mutedText)
         }
