@@ -1,0 +1,64 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Archive and package unsigned IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          echo "Available Xcodes:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || echo "(none found)"
+          if [ -d "/Applications/Xcode_16.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.app/Contents/Developer
+          else
+            XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+            if [ -n "$XCODE" ]; then
+              echo "Xcode 16 not installed, using newest available: $XCODE"
+              sudo xcode-select -s "$XCODE/Contents/Developer"
+            else
+              echo "No Xcode*.app found, keeping runner default:"
+              xcode-select -p
+            fi
+          fi
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Archive without code signing
+        run: |
+          xcodebuild archive \
+            -project DangQi.xcodeproj \
+            -scheme DangQi \
+            -configuration Release \
+            -archivePath build/DangQi.xcarchive \
+            -destination "generic/platform=iOS" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/DangQi.xcarchive/Products/Applications/DangQi.app"
+          test -d "$APP_PATH" || { echo "DangQi.app not found in archive"; exit 1; }
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -r -y DangQi-unsigned.ipa Payload
+          ls -lh DangQi-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: build/DangQi-unsigned.ipa
+          if-no-files-found: error
