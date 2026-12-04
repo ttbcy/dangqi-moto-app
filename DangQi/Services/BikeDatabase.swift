@@ -116,21 +116,42 @@ enum BikeDatabase {
         return seen
     }
 
-    /// 按品牌和关键词筛选
+    /// 按品牌和关键词模糊筛选：查询先按空白切词，每个词归一化（去空格/·/-、转小写）后，
+    /// 要求在同样归一化的检索串（品牌、英文品牌、车型、中文名、排量拼起来）里作为子串出现，
+    /// 或作为字符子序列出现（子序列用于“川崎400”这种品牌+数字连写的情况）。
+    /// 所有词都命中才算匹配。如“忍者400”“川崎400”“Ninja400”“川崎忍者”都能找到 Ninja 400。
     static func search(query: String, brand: String? = nil) -> [BikeModel] {
-        let keyword = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let words = query.split(whereSeparator: \.isWhitespace)
+            .map { normalize(String($0)) }
+            .filter { !$0.isEmpty }
         return all.filter { model in
             if let brand = brand, model.brand != brand {
                 return false
             }
-            if keyword.isEmpty {
+            if words.isEmpty {
                 return true
             }
-            let haystack = "\(model.brand) \(model.brandEn) \(model.model) \(model.modelCn) \(model.displacementCc)"
-                .lowercased()
-            // 支持按排量数字搜，如搜“400”能找到 399cc 的车
-            return haystack.contains(keyword)
+            let haystack = normalize("\(model.brand) \(model.brandEn) \(model.model) \(model.modelCn) \(model.displacementCc)")
+            return words.allSatisfy { word in
+                haystack.contains(word) || isSubsequence(word, in: haystack)
+            }
         }
+    }
+
+    /// 子序列匹配：needle 的字符按顺序出现在 haystack 里即可（不必连续），
+    /// 如“川崎400”能匹配检索串里的“川崎…Ninja400”。
+    private static func isSubsequence(_ needle: String, in haystack: String) -> Bool {
+        guard !needle.isEmpty else { return true }
+        var needleIndex = needle.startIndex
+        for ch in haystack {
+            if ch == needle[needleIndex] {
+                needleIndex = needle.index(after: needleIndex)
+                if needleIndex == needle.endIndex {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /// 按客户档案里的车型文字反查数据库条目（去掉空格、忽略大小写做包含匹配）
