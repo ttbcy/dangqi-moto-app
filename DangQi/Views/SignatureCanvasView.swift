@@ -47,3 +47,53 @@ extension PKDrawing {
         return image.pngData()
     }
 }
+
+/// 全屏签名弹窗：画布放在弹窗里、不在任何 List/Form 内，
+/// Form 的滚动手势不再拦截手指笔画，客户才能真正写上字。
+/// 点“完成”才把笔画交回表单；点“取消”丢弃本次改动。
+struct SignatureSheetView: View {
+    @Binding var drawing: PKDrawing
+    @Environment(\.dismiss) private var dismiss
+    @State private var draftDrawing: PKDrawing
+
+    init(drawing: Binding<PKDrawing>) {
+        self._drawing = drawing
+        self._draftDrawing = State(initialValue: drawing.wrappedValue)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                SignatureCanvasView(drawing: $draftDrawing)
+                    .background(Color.white)
+                HStack {
+                    Button("清除") {
+                        draftDrawing = PKDrawing()
+                    }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Color.racingOrange)
+                    .disabled(draftDrawing.strokes.isEmpty)
+                    Spacer()
+                    Text(draftDrawing.strokes.isEmpty ? "请在空白处用手指签名" : "已签名，点右上角“完成”保存")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.mutedText)
+                }
+                .padding()
+            }
+            .navigationTitle("客户签名")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        drawing = draftDrawing
+                        dismiss()
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+        }
+    }
+}
