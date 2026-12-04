@@ -20,6 +20,7 @@ struct ServiceRecordFormView: View {
     @State private var nextServiceMileage = ""
     @State private var notes = ""
     @State private var signatureDrawing = PKDrawing()
+    @State private var showSignatureSheet = false
     @State private var draftParts: [DraftPart] = []
     @State private var showValidationAlert = false
 
@@ -49,6 +50,12 @@ struct ServiceRecordFormView: View {
     /// 该客户车型的保养机油参考（数据库查到时显示）
     private var oilReference: String? {
         BikeDatabase.lookup(modelName: customer.bikeModel)?.oilReferenceText
+    }
+
+    /// 已签名的缩略图（白底黑字 PNG），未签时为 nil
+    private var signatureImage: UIImage? {
+        guard let data = signatureDrawing.signaturePNGData() else { return nil }
+        return UIImage(data: data)
     }
 
     // MARK: - 改件草稿的安全绑定
@@ -204,27 +211,33 @@ struct ServiceRecordFormView: View {
             }
 
             // 客户手写签名：放在最下边、备注下面，客户直接在师傅手机上签名确认（可选）
+            // 注意：画布不能直接嵌在 Form 里，Form 的滚动手势会拦截触摸导致写不上字；
+            // 这里只放签名缩略图和按钮，画画在全屏弹窗 SignatureSheetView 里完成。
             Section("客户签名（可选）") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("请客户直接在手机上用手指签名确认。")
                         .font(.system(size: 13))
                         .foregroundColor(Color.mutedText)
-                    SignatureCanvasView(drawing: $signatureDrawing)
-                        .frame(height: 160)
-                        .background(Color.white)
-                        .cornerRadius(12)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.white.opacity(0.25), lineWidth: 1)
-                        )
+                    if let signatureImage = signatureImage {
+                        Image(uiImage: signatureImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 120)
+                            .background(Color.white)
+                            .cornerRadius(12)
+                    } else {
+                        Text("未签名")
+                            .font(.system(size: 14))
+                            .foregroundColor(Color.mutedText)
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(12)
+                    }
                     HStack {
-                        if signatureDrawing.strokes.isEmpty {
-                            Text("未签名")
-                                .font(.system(size: 13))
-                                .foregroundColor(Color.mutedText)
-                        } else {
-                            Text("已签名")
-                                .font(.system(size: 13, weight: .bold))
+                        Button {
+                            showSignatureSheet = true
+                        } label: {
+                            Label(signatureDrawing.strokes.isEmpty ? "点击签名" : "重新签名", systemImage: "pencil.and.scribble")
                                 .foregroundColor(Color.racingOrange)
                         }
                         Spacer()
@@ -270,6 +283,9 @@ struct ServiceRecordFormView: View {
         }
         .onAppear {
             projectOptions = CustomProjectStore.allProjects
+        }
+        .fullScreenCover(isPresented: $showSignatureSheet) {
+            SignatureSheetView(drawing: $signatureDrawing)
         }
         .alert("添加项目", isPresented: $showAddProject) {
             TextField("项目名称，如 换轮胎", text: $newProjectName)
