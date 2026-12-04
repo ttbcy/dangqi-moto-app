@@ -23,7 +23,7 @@ struct CustomerDetailView: View {
                 GarageCard {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text(customer.name)
+                            Text(customer.displayName)
                                 .font(.system(size: 24, weight: .heavy))
                                 .foregroundColor(.white)
                             Spacer()
@@ -76,7 +76,7 @@ struct CustomerDetailView: View {
                             .padding(.vertical, 8)
                     } else {
                         ForEach(sortedRecords) { record in
-                            RecordDetailCard(record: record)
+                            RecordDetailCard(customer: customer, record: record)
                         }
                     }
                 }
@@ -156,8 +156,9 @@ private struct InfoRow: View {
     }
 }
 
-/// 时间线里的一条记录卡片
+/// 时间线里的一条记录卡片（保养/维修记录带一键分享；改装记录在清单页分享）
 struct RecordDetailCard: View {
+    let customer: Customer
     let record: ServiceRecord
 
     var body: some View {
@@ -192,6 +193,26 @@ struct RecordDetailCard: View {
                         .font(.system(size: 14))
                         .foregroundColor(Color.mutedText)
                 }
+                // 客户手写签名确认
+                if let data = record.signatureData, let uiImage = UIImage(data: data) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Divider().background(Color.white.opacity(0.12))
+                        Text("客户已签名确认")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(Color.racingOrange)
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 64)
+                            .background(Color.white)
+                            .cornerRadius(8)
+                    }
+                }
+                // 保养/维修清单一键分享（复制文字 / 微信分享）
+                if record.type != .modification {
+                    Divider().background(Color.white.opacity(0.12))
+                    ShareButtonsView(text: serviceRecordShareText(customer: customer, record: record))
+                }
                 // 改装清单摘要
                 if record.type == .modification && !record.parts.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -210,7 +231,7 @@ struct RecordDetailCard: View {
                                     .foregroundColor(Color.mutedText)
                             }
                         }
-                        NavigationLink(destination: PartsListView(record: record)) {
+                        NavigationLink(destination: PartsListView(record: record, customer: customer)) {
                             Text("查看清单")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(Color.racingOrange)

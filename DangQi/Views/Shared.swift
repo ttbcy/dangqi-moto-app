@@ -13,6 +13,8 @@ extension Color {
     static let cardBorder = Color.white.opacity(0.08)
     /// 次要文字
     static let mutedText = Color(white: 0.65)
+    /// 微信绿，用于“微信提醒”按钮
+    static let wechatGreen = Color(red: 0.03, green: 0.76, blue: 0.38)
 }
 
 // MARK: - 格式化
@@ -106,5 +108,89 @@ struct OrangeButtonStyle: ButtonStyle {
             .background(Color.racingOrange)
             .cornerRadius(12)
             .opacity(configuration.isPressed ? 0.8 : 1.0)
+    }
+}
+
+// MARK: - 分享文案与一键分享
+
+/// 服务记录分享文本：保养/维修列项目，改装列改件（含品牌、数量、单价、工时费、小计）
+func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String {
+    var lines: [String] = []
+    let kind = record.type == .modification ? "改装清单" : (record.type == .maintenance ? "保养清单" : "维修清单")
+    lines.append("荡骑机车工作室 · \(kind)")
+    lines.append("客户：\(customer.displayName)")
+    lines.append("车型：\(customer.bikeModel)\(customer.plate.isEmpty ? "" : " · 车牌 \(customer.plate)")")
+    lines.append("日期：\(dateText(record.date))")
+    lines.append("----------------")
+    if record.type == .modification {
+        for part in record.parts {
+            var line = "\(part.name) · \(part.brand.isEmpty ? "未注明品牌" : part.brand) ×\(part.quantity)  单价 \(moneyText(part.unitPrice))  小计 \(moneyText(part.subtotal))"
+            if part.laborFee > 0 {
+                line += "（工时 \(moneyText(part.laborFee))）"
+            }
+            lines.append(line)
+        }
+        lines.append("----------------")
+        lines.append("共 \(record.parts.count) 个改件，改件合计 \(moneyText(record.partsTotal))")
+        lines.append("工时合计 \(moneyText(record.partsLaborTotal + record.laborFee))")
+    } else {
+        for item in record.items {
+            lines.append("· \(item)")
+        }
+        lines.append("本次里程：\(record.mileage) km")
+        lines.append("费用：\(moneyText(record.cost))")
+        if let next = record.nextServiceDate {
+            lines.append("下次保养：\(dateText(next))")
+        }
+        if let nextMileage = record.nextServiceMileage {
+            lines.append("下次保养里程：\(nextMileage) km")
+        }
+        if !record.notes.isEmpty {
+            lines.append("备注：\(record.notes)")
+        }
+    }
+    lines.append("总计 \(moneyText(record.total))")
+    return lines.joined(separator: "\n")
+}
+
+/// 一键分享：两个操作——复制文字 / 微信分享（系统分享框，不接微信 SDK）
+struct ShareButtonsView: View {
+    let text: String
+    @State private var showCopiedAlert = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    UIPasteboard.general.string = text
+                    showCopiedAlert = true
+                } label: {
+                    Label("复制文字", systemImage: "doc.on.doc")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.white.opacity(0.12))
+                        .cornerRadius(12)
+                }
+                ShareLink(item: text) {
+                    Label("微信分享", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.wechatGreen)
+                        .cornerRadius(12)
+                }
+            }
+            Text("微信分享通过系统分享框发送，在里面选微信、再选联系人发过去。")
+                .font(.system(size: 12))
+                .foregroundColor(Color.mutedText)
+        }
+        .alert("已复制", isPresented: $showCopiedAlert) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("清单文字已复制到剪贴板，可以粘贴发给客户。")
+        }
     }
 }

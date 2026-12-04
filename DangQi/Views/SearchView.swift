@@ -86,7 +86,7 @@ struct SearchView: View {
                             NavigationLink(destination: CustomerDetailView(customer: entry.customer)) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text(entry.customer.name)
+                                        Text(entry.customer.displayName)
                                             .font(.system(size: 16, weight: .bold))
                                             .foregroundColor(.white)
                                         ServiceTypeBadge(type: entry.record.type)

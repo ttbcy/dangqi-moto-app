@@ -99,7 +99,7 @@ struct CustomerCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(customer.name)
+                Text(customer.displayName)
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.white)
                 if customer.isDue {

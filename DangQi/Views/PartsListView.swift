@@ -1,21 +1,30 @@
 import SwiftUI
 
-/// 改装清单详情：改件逐行 + 汇总 + 导出/分享
+/// 改装清单详情：改件逐行 + 汇总 + 一键分享（复制文字 / 微信分享）
 struct PartsListView: View {
     let record: ServiceRecord
+    /// 客户信息（用于分享文案）；不传时文案不含客户信息
+    var customer: Customer? = nil
 
-    /// 分享用的纯文本清单
+    /// 分享用的纯文本清单（有客户信息时带客户名、车型、车牌）
     private var shareText: String {
+        if let customer = customer {
+            return serviceRecordShareText(customer: customer, record: record)
+        }
         var lines: [String] = []
         lines.append("荡骑机车工作室 · 改装清单")
         lines.append("日期：\(dateText(record.date))")
         lines.append("----------------")
         for part in record.parts {
-            lines.append("\(part.name) · \(part.brand) ×\(part.quantity)  \(moneyText(part.subtotal))")
+            var line = "\(part.name) · \(part.brand) ×\(part.quantity)  \(moneyText(part.subtotal))"
+            if part.laborFee > 0 {
+                line += "（工时 \(moneyText(part.laborFee))）"
+            }
+            lines.append(line)
         }
         lines.append("----------------")
         lines.append("共 \(record.parts.count) 个改件，改件合计 \(moneyText(record.partsTotal))")
-        lines.append("工时费 \(moneyText(record.laborFee))")
+        lines.append("工时合计 \(moneyText(record.partsLaborTotal + record.laborFee))")
         lines.append("总计 \(moneyText(record.total))")
         return lines.joined(separator: "\n")
     }
@@ -53,6 +62,11 @@ struct PartsListView: View {
                                     Text("品牌：\(part.brand.isEmpty ? "未填写" : part.brand)")
                                         .font(.system(size: 14))
                                         .foregroundColor(Color.mutedText)
+                                    if part.laborFee > 0 {
+                                        Text("工时费 \(moneyText(part.laborFee))")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(Color.mutedText)
+                                    }
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 4) {
@@ -62,6 +76,11 @@ struct PartsListView: View {
                                     Text("小计 \(moneyText(part.subtotal))")
                                         .font(.system(size: 15, weight: .bold))
                                         .foregroundColor(Color.racingOrange)
+                                    if part.laborFee > 0 {
+                                        Text("含工时 \(moneyText(part.partTotal))")
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundColor(Color.racingOrange)
+                                    }
                                 }
                             }
                         }
@@ -72,7 +91,7 @@ struct PartsListView: View {
                 GarageCard {
                     VStack(spacing: 10) {
                         SummaryRow(label: "共 \(record.parts.count) 个改件", value: "改件合计 \(moneyText(record.partsTotal))")
-                        SummaryRow(label: "工时费", value: moneyText(record.laborFee))
+                        SummaryRow(label: "工时合计", value: moneyText(record.partsLaborTotal + record.laborFee))
                         Divider().background(Color.white.opacity(0.12))
                         HStack {
                             Text("总计")
@@ -86,10 +105,7 @@ struct PartsListView: View {
                     }
                 }
 
-                ShareLink(item: shareText) {
-                    Label("导出 / 分享清单", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(OrangeButtonStyle())
+                ShareButtonsView(text: shareText)
             }
             .padding(16)
         }

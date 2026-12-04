@@ -33,17 +33,17 @@ func seedSampleData(context: ModelContext) {
         date: daysAgo(50),
         type: .modification,
         items: ["改排气", "改刹车", "改避震", "换链条"],
-        laborFee: 800,
+        laborFee: 0,
         mileage: 14800,
         nextServiceDate: daysAgo(35),
         nextServiceMileage: 15500,
         notes: "整车改装，客户很满意"
     )
     wangMod.parts = [
-        PartItem(name: "排气", brand: "天蝎 Akrapovič", quantity: 1, unitPrice: 4800),
-        PartItem(name: "前刹车卡钳", brand: "Brembo", quantity: 1, unitPrice: 2300),
-        PartItem(name: "后避震", brand: "欧林斯 Öhlins", quantity: 1, unitPrice: 6800),
-        PartItem(name: "链条", brand: "DID", quantity: 1, unitPrice: 680),
+        PartItem(name: "排气", brand: "天蝎 Akrapovič", quantity: 1, unitPrice: 4800, laborFee: 300),
+        PartItem(name: "前刹车卡钳", brand: "Brembo", quantity: 1, unitPrice: 2300, laborFee: 150),
+        PartItem(name: "后避震", brand: "欧林斯 Öhlins", quantity: 1, unitPrice: 6800, laborFee: 250),
+        PartItem(name: "链条", brand: "DID", quantity: 1, unitPrice: 680, laborFee: 100),
     ]
     let wangService = ServiceRecord(
         date: daysAgo(35),

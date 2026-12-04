@@ -56,6 +56,14 @@ final class Customer {
         self.createdAt = createdAt
     }
 
+    /// 列表显示名：姓名为空时用车型，车型为空时用车牌，都没有时显示“未命名客户”
+    var displayName: String {
+        if !name.isEmpty { return name }
+        if !bikeModel.isEmpty { return bikeModel }
+        if !plate.isEmpty { return plate }
+        return "未命名客户"
+    }
+
     /// 最近一条记录（按日期）
     var latestRecord: ServiceRecord? {
         records.sorted { $0.date > $1.date }.first
@@ -109,6 +117,8 @@ final class ServiceRecord {
     var nextServiceDate: Date?
     var nextServiceMileage: Int?
     var notes: String
+    /// 客户手写签名（PNG 图片数据，可选；客户在师傅手机上直接签名留存确认）
+    var signatureData: Data?
 
     @Relationship(deleteRule: .cascade)
     var parts: [PartItem] = []
@@ -122,7 +132,8 @@ final class ServiceRecord {
         mileage: Int = 0,
         nextServiceDate: Date? = nil,
         nextServiceMileage: Int? = nil,
-        notes: String = ""
+        notes: String = "",
+        signatureData: Data? = nil
     ) {
         self.date = date
         self.typeRaw = type.rawValue
@@ -133,6 +144,7 @@ final class ServiceRecord {
         self.nextServiceDate = nextServiceDate
         self.nextServiceMileage = nextServiceMileage
         self.notes = notes
+        self.signatureData = signatureData
     }
 
     var type: ServiceType {
@@ -144,31 +156,44 @@ final class ServiceRecord {
         parts.reduce(0) { $0 + $1.subtotal }
     }
 
-    /// 本次总费用：改装 = 改件合计 + 工时费；保养/维修 = 费用
+    /// 改装工时合计：每个改件单独的工时费之和
+    var partsLaborTotal: Double {
+        parts.reduce(0) { $0 + $1.laborFee }
+    }
+
+    /// 本次总费用：改装 = 改件合计 + 各改件工时费（+ 旧版整单工时费，兼容 v1.0 数据）；
+    /// 保养/维修 = 费用
     var total: Double {
         if type == .modification {
-            return partsTotal + laborFee
+            return partsTotal + partsLaborTotal + laborFee
         }
         return cost
     }
 }
 
-/// 一个改件：名称 + 品牌 + 数量 + 单价
+/// 一个改件：名称 + 品牌 + 数量 + 单价 + 单独工时费
 @Model
 final class PartItem {
     var name: String
     var brand: String
     var quantity: Int
     var unitPrice: Double
+    var laborFee: Double
 
-    init(name: String, brand: String, quantity: Int = 1, unitPrice: Double = 0) {
+    init(name: String, brand: String, quantity: Int = 1, unitPrice: Double = 0, laborFee: Double = 0) {
         self.name = name
         self.brand = brand
         self.quantity = quantity
         self.unitPrice = unitPrice
+        self.laborFee = laborFee
     }
 
     var subtotal: Double {
         Double(quantity) * unitPrice
+    }
+
+    /// 该改件小计（含工时费）
+    var partTotal: Double {
+        subtotal + laborFee
     }
 }

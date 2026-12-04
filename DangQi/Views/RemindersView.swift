@@ -21,7 +21,7 @@ struct RemindersView: View {
                 HStack {
                     Image(systemName: "info.circle")
                         .foregroundColor(Color.racingOrange)
-                    Text("提醒短信将打开系统短信 App，内容已预填，点一下发送即可。")
+                    Text("短信提醒会打开系统短信 App，内容已预填，点一下发送即可；微信提醒会打开分享框，在里面选微信、再选那位客户发过去。")
                         .font(.system(size: 13))
                         .foregroundColor(Color.mutedText)
                 }
@@ -104,7 +104,7 @@ private struct ReminderRowView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(customer.name)
+                    Text(customer.displayName)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
                     Text("\(customer.bikeModel) · \(customer.plate)")
@@ -112,14 +112,27 @@ private struct ReminderRowView: View {
                         .foregroundColor(Color.racingOrange)
                 }
                 Spacer()
-                Button(action: onSend) {
-                    Text("发短信提醒")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.racingOrange)
-                        .cornerRadius(10)
+                VStack(spacing: 8) {
+                    Button(action: onSend) {
+                        Text("发短信提醒")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Color.racingOrange)
+                            .cornerRadius(10)
+                    }
+                    // 微信提醒：与短信共用同一份文案模板，通过系统分享框选微信客户发送
+                    // （不接微信 SDK、不声称能直接发给指定联系人）
+                    ShareLink(item: reminderSMSBody(for: customer)) {
+                        Text("微信提醒")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Color.wechatGreen)
+                            .cornerRadius(10)
+                    }
                 }
             }
             if let latest = customer.latestRecord {

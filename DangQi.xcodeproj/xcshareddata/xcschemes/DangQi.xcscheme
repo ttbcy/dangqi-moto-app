@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "15722D09741052D4C02204C3"
+               BlueprintIdentifier = "292124649871AFDCAFA409E2"
                BuildableName = "DangQi.app"
                BlueprintName = "DangQi"
                ReferencedContainer = "container:DangQi.xcodeproj">
@@ -46,7 +46,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "15722D09741052D4C02204C3"
+            BlueprintIdentifier = "292124649871AFDCAFA409E2"
             BuildableName = "DangQi.app"
             BlueprintName = "DangQi"
             ReferencedContainer = "container:DangQi.xcodeproj">
@@ -63,7 +63,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "15722D09741052D4C02204C3"
+            BlueprintIdentifier = "292124649871AFDCAFA409E2"
             BuildableName = "DangQi.app"
             BlueprintName = "DangQi"
             ReferencedContainer = "container:DangQi.xcodeproj">

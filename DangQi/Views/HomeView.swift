@@ -85,6 +85,62 @@ struct HomeView: View {
                         }
                     }
 
+                    // 摩托车数据库入口
+                    NavigationLink(destination: BikeDatabaseView()) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "book.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(Color.racingOrange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("摩托车数据库")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text("查车型 · 保养机油量（\(BikeDatabase.all.count) 款在售车型）")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(Color.mutedText)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .foregroundColor(Color.mutedText)
+                        }
+                        .padding(16)
+                        .background(Color.cardBackground)
+                        .cornerRadius(16)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color.cardBorder, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    // 维修手册入口
+                    NavigationLink(destination: ManualsView()) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "wrench.and.screwdriver.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(Color.racingOrange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("维修手册")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text("按车型搜手册 · 已收录 \(ManualStore.downloadableCount) 本可下载手册")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(Color.mutedText)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .foregroundColor(Color.mutedText)
+                        }
+                        .padding(16)
+                        .background(Color.cardBackground)
+                        .cornerRadius(16)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color.cardBorder, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+
                     // 本月概览
                     GarageCard {
                         VStack(alignment: .leading, spacing: 12) {
@@ -110,7 +166,7 @@ struct HomeView: View {
                             ForEach(allRecords.prefix(5)) { record in
                                 if let owner = customer(of: record) {
                                     NavigationLink(destination: CustomerDetailView(customer: owner)) {
-                                        RecordRowView(record: record, customerName: owner.name)
+                                        RecordRowView(record: record, customerName: owner.displayName)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -233,7 +289,7 @@ struct PickCustomerView: View {
                 onPick(customer)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(customer.name)
+                    Text(customer.displayName)
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(.white)
                     Text("\(customer.bikeModel) · \(customer.plate)")

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 新建 / 编辑客户档案
+/// 新建 / 编辑客户档案：姓名、手机号、微信号均为选填
 struct CustomerFormView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +15,8 @@ struct CustomerFormView: View {
     @State private var plate = ""
     @State private var mileage = ""
     @State private var notes = ""
+    @State private var selectedBike: BikeModel?
+    @State private var showBikePicker = false
     @State private var showValidationAlert = false
 
     init(customer: Customer? = nil) {
@@ -28,26 +30,50 @@ struct CustomerFormView: View {
             _plate = State(initialValue: customer.plate)
             _mileage = State(initialValue: customer.mileage > 0 ? "\(customer.mileage)" : "")
             _notes = State(initialValue: customer.notes)
+            _selectedBike = State(initialValue: BikeDatabase.lookup(modelName: customer.bikeModel))
         }
     }
 
+    /// 至少填一项能认出这辆车/这个人的信息即可建档
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
-            && !phone.trimmingCharacters(in: .whitespaces).isEmpty
+            || !bikeModel.trimmingCharacters(in: .whitespaces).isEmpty
+            || !plate.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     var body: some View {
         Form {
-            Section("客户信息") {
-                TextField("姓名", text: $name)
-                TextField("手机号", text: $phone)
+            Section("客户信息（选填）") {
+                TextField("姓名（选填）", text: $name)
+                TextField("手机号（选填）", text: $phone)
                     .keyboardType(.phonePad)
-                TextField("微信号", text: $wechat)
+                TextField("微信号（选填）", text: $wechat)
                     .textInputAutocapitalization(.never)
             }
 
             Section("车辆信息") {
-                TextField("品牌车型，如 川崎 Ninja 400", text: $bikeModel)
+                HStack {
+                    TextField("品牌车型，可手动输入", text: $bikeModel)
+                        .onChange(of: bikeModel) { _, newValue in
+                            // 手填车型时，若与已选数据库车型不一致，清除数据库关联
+                            if let selected = selectedBike, selected.displayName != newValue {
+                                selectedBike = nil
+                            }
+                        }
+                    Button {
+                        showBikePicker = true
+                    } label: {
+                        Label("数据库选择", systemImage: "book.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Color.racingOrange)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let selected = selectedBike {
+                    Text(selected.oilReferenceText)
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.racingOrange)
+                }
                 TextField("排量（cc），如 399", text: $displacement)
                     .keyboardType(.numberPad)
                 TextField("车牌号，如 豫A·88888", text: $plate)
@@ -83,10 +109,19 @@ struct CustomerFormView: View {
                 Button("取消") { dismiss() }
             }
         }
+        .sheet(isPresented: $showBikePicker) {
+            NavigationStack {
+                BikeDatabaseView { bike in
+                    selectedBike = bike
+                    bikeModel = bike.displayName
+                    displacement = "\(bike.displacementCc)"
+                }
+            }
+        }
         .alert("请填写完整", isPresented: $showValidationAlert) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("姓名和手机号不能为空。")
+            Text("请至少填写姓名、车型或车牌号中的一项。")
         }
     }
 

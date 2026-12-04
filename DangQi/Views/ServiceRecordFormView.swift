@@ -1,3 +1,4 @@
+import PencilKit
 import SwiftUI
 
 /// 新增服务记录：保养 / 维修 / 改装，改装带改装清单编辑
@@ -8,31 +9,32 @@ struct ServiceRecordFormView: View {
 
     @State private var type: ServiceType = .maintenance
     @State private var selectedItems: Set<String> = []
+    @State private var projectOptions: [String] = CustomProjectStore.allProjects
+    @State private var showAddProject = false
+    @State private var newProjectName = ""
     @State private var date = Date()
     @State private var cost = ""
-    @State private var laborFee = ""
     @State private var mileage = ""
     @State private var hasNextDate = true
-    @State private var nextServiceDate = Calendar.current.date(byAdding: .month, value: 3, to: Date()) ?? Date()
+    @State private var nextServiceDate = Calendar.current.date(byAdding: .month, value: 12, to: Date()) ?? Date()
     @State private var nextServiceMileage = ""
     @State private var notes = ""
+    @State private var signatureDrawing = PKDrawing()
     @State private var draftParts: [DraftPart] = []
     @State private var showValidationAlert = false
-
-    /// 常用项目
-    private let allItems = [
-        "换机油", "换机滤", "换刹车片", "换轮胎", "换链条",
-        "换火花塞", "洗链条", "调气门", "换空滤", "换刹车油",
-        "改排气", "改避震", "改刹车", "改轮毂", "改车灯", "改坐垫",
-    ]
 
     private var partsTotal: Double {
         draftParts.reduce(0) { $0 + $1.subtotal }
     }
 
+    /// 各改件单独工时费之和
+    private var partsLaborTotal: Double {
+        draftParts.reduce(0) { $0 + (Double($1.laborFee) ?? 0) }
+    }
+
     private var recordTotal: Double {
         if type == .modification {
-            return partsTotal + (Double(laborFee) ?? 0)
+            return partsTotal + partsLaborTotal
         }
         return Double(cost) ?? 0
     }
@@ -44,15 +46,48 @@ struct ServiceRecordFormView: View {
         return !selectedItems.isEmpty || !(cost.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
+    /// 该客户车型的保养机油参考（数据库查到时显示）
+    private var oilReference: String? {
+        BikeDatabase.lookup(modelName: customer.bikeModel)?.oilReferenceText
+    }
+
+    // MARK: - 改件草稿的安全绑定
+    //
+    // 闪退修复：v1.0 用 ForEach($draftParts) 直接绑定数组，删除某一行时，
+    // 正在编辑的输入框仍持有已删除行的绑定，SwiftUI 在回写时越界闪退。
+    // 改为按 id 查找的安全绑定：行被删后读写均为无操作，不再崩溃。
+    private func partBinding(for id: UUID) -> Binding<DraftPart> {
+        Binding(
+            get: { draftParts.first(where: { $0.id == id }) ?? DraftPart() },
+            set: { newValue in
+                guard let index = draftParts.firstIndex(where: { $0.id == id }) else { return }
+                draftParts[index] = newValue
+            }
+        )
+    }
+
+    private func deletePart(id: UUID) {
+        // 先收起键盘，再删行，避免输入框持有失效绑定
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation {
+            draftParts.removeAll { $0.id == id }
+        }
+    }
+
     var body: some View {
         Form {
             Section("客户") {
                 HStack {
-                    Text(customer.name)
+                    Text(customer.displayName)
                         .font(.system(size: 16, weight: .bold))
                     Text("\(customer.bikeModel) · \(customer.plate)")
                         .font(.system(size: 14))
                         .foregroundColor(Color.mutedText)
+                }
+                if let oilReference = oilReference {
+                    Text(oilReference)
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.racingOrange)
                 }
             }
 
@@ -67,71 +102,56 @@ struct ServiceRecordFormView: View {
 
             Section("项目（可多选）") {
                 FlowLayout(spacing: 8) {
-                    ForEach(allItems, id: \.self) { item in
+                    ForEach(projectOptions, id: \.self) { item in
                         let selected = selectedItems.contains(item)
-                        Button {
-                            if selected {
-                                selectedItems.remove(item)
-                            } else {
-                                selectedItems.insert(item)
+                        let isCustom = CustomProjectStore.isCustom(item)
+                        HStack(spacing: 4) {
+                            Button {
+                                if selected {
+                                    selectedItems.remove(item)
+                                } else {
+                                    selectedItems.insert(item)
+                                }
+                            } label: {
+                                Text(item)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(selected ? .white : Color.mutedText)
                             }
-                        } label: {
-                            Text(item)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(selected ? .white : Color.mutedText)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(selected ? Color.racingOrange : Color.white.opacity(0.1))
-                                .cornerRadius(16)
+                            .buttonStyle(.plain)
+                            if isCustom {
+                                Button {
+                                    selectedItems.remove(item)
+                                    CustomProjectStore.remove(item)
+                                    projectOptions = CustomProjectStore.allProjects
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(selected ? .white.opacity(0.8) : Color.mutedText)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(selected ? Color.racingOrange : Color.white.opacity(0.1))
+                        .cornerRadius(16)
                     }
                 }
                 .padding(.vertical, 4)
+                Button {
+                    showAddProject = true
+                } label: {
+                    Label("添加项目", systemImage: "plus.circle.fill")
+                        .foregroundColor(Color.racingOrange)
+                }
             }
 
             // 改装清单
             if type == .modification {
                 Section("改装清单") {
-                    ForEach($draftParts) { $part in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                TextField("改件名称，如 排气", text: $part.name)
-                                Button(role: .destructive) {
-                                    draftParts.removeAll { $0.id == part.id }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundColor(.red)
-                                }
-                            }
-                            TextField("品牌，如 天蝎 Akrapovič", text: $part.brand)
-                            HStack(spacing: 12) {
-                                HStack(spacing: 8) {
-                                    Button {
-                                        if part.quantity > 1 { part.quantity -= 1 }
-                                    } label: {
-                                        Image(systemName: "minus.circle.fill")
-                                            .foregroundColor(Color.racingOrange)
-                                    }
-                                    Text("×\(part.quantity)")
-                                        .font(.system(size: 15, weight: .bold))
-                                        .frame(minWidth: 28)
-                                    Button {
-                                        part.quantity += 1
-                                    } label: {
-                                        Image(systemName: "plus.circle.fill")
-                                            .foregroundColor(Color.racingOrange)
-                                    }
-                                }
-                                TextField("单价", text: $part.unitPrice)
-                                    .keyboardType(.decimalPad)
-                                Spacer()
-                                Text("小计 \(moneyText(part.subtotal))")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(Color.racingOrange)
-                            }
-                        }
-                        .padding(.vertical, 4)
+                    ForEach(draftParts) { part in
+                        partRow(for: part)
+                            .id(part.id)
                     }
                     Button {
                         draftParts.append(DraftPart())
@@ -147,8 +167,14 @@ struct ServiceRecordFormView: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(Color.racingOrange)
                     }
-                    TextField("工时费（元）", text: $laborFee)
-                        .keyboardType(.decimalPad)
+                    HStack {
+                        Text("工时合计")
+                            .font(.system(size: 15))
+                        Spacer()
+                        Text(moneyText(partsLaborTotal))
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(Color.racingOrange)
+                    }
                 }
             } else {
                 Section("费用") {
@@ -164,6 +190,9 @@ struct ServiceRecordFormView: View {
                 Toggle("设置下次保养日期", isOn: $hasNextDate)
                 if hasNextDate {
                     DatePicker("下次保养日期", selection: $nextServiceDate, displayedComponents: .date)
+                    Text("默认 12 个月后，可自行修改。")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.mutedText)
                 }
                 TextField("下次保养里程（km，可选）", text: $nextServiceMileage)
                     .keyboardType(.numberPad)
@@ -172,6 +201,41 @@ struct ServiceRecordFormView: View {
             Section("备注") {
                 TextField("备注（可选）", text: $notes, axis: .vertical)
                     .lineLimit(3...)
+            }
+
+            // 客户手写签名：放在最下边、备注下面，客户直接在师傅手机上签名确认（可选）
+            Section("客户签名（可选）") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("请客户直接在手机上用手指签名确认。")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.mutedText)
+                    SignatureCanvasView(drawing: $signatureDrawing)
+                        .frame(height: 160)
+                        .background(Color.white)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.white.opacity(0.25), lineWidth: 1)
+                        )
+                    HStack {
+                        if signatureDrawing.strokes.isEmpty {
+                            Text("未签名")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                        } else {
+                            Text("已签名")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(Color.racingOrange)
+                        }
+                        Spacer()
+                        Button("清除重签") {
+                            signatureDrawing = PKDrawing()
+                        }
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(Color.racingOrange)
+                        .disabled(signatureDrawing.strokes.isEmpty)
+                    }
+                }
             }
 
             Section {
@@ -204,11 +268,81 @@ struct ServiceRecordFormView: View {
                 Button("取消") { dismiss() }
             }
         }
+        .onAppear {
+            projectOptions = CustomProjectStore.allProjects
+        }
+        .alert("添加项目", isPresented: $showAddProject) {
+            TextField("项目名称，如 换轮胎", text: $newProjectName)
+            Button("添加") {
+                CustomProjectStore.add(newProjectName)
+                newProjectName = ""
+                projectOptions = CustomProjectStore.allProjects
+            }
+            Button("取消", role: .cancel) {
+                newProjectName = ""
+            }
+        } message: {
+            Text("自定义项目会保存下来，以后记账都能直接选。")
+        }
         .alert("请填写完整", isPresented: $showValidationAlert) {
             Button("好", role: .cancel) {}
         } message: {
             Text(type == .modification ? "改装至少要添加一个改件。" : "请至少选择一个项目或填写费用。")
         }
+    }
+
+    /// 一行改件编辑（通过安全绑定读写，删除不会闪退）
+    private func partRow(for part: DraftPart) -> some View {
+        let binding = partBinding(for: part.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("改件名称，如 排气", text: binding.name)
+                Button(role: .destructive) {
+                    deletePart(id: part.id)
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundColor(.red)
+                }
+            }
+            TextField("品牌，如 天蝎 Akrapovič", text: binding.brand)
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Button {
+                        if binding.wrappedValue.quantity > 1 { binding.wrappedValue.quantity -= 1 }
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .foregroundColor(Color.racingOrange)
+                    }
+                    Text("×\(binding.wrappedValue.quantity)")
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(minWidth: 28)
+                    Button {
+                        binding.wrappedValue.quantity += 1
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundColor(Color.racingOrange)
+                    }
+                }
+                TextField("单价", text: binding.unitPrice)
+                    .keyboardType(.decimalPad)
+                Spacer()
+                Text("小计 \(moneyText(binding.wrappedValue.subtotal))")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(Color.racingOrange)
+            }
+            HStack(spacing: 8) {
+                Text("工时费")
+                    .font(.system(size: 14))
+                    .foregroundColor(Color.mutedText)
+                TextField("该改件的工时费（元）", text: binding.laborFee)
+                    .keyboardType(.decimalPad)
+                Spacer()
+                Text("含工时 \(moneyText(binding.wrappedValue.partTotal))")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(Color.racingOrange)
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func save() {
@@ -217,16 +351,19 @@ struct ServiceRecordFormView: View {
             return
         }
         let recordMileage = Int(mileage) ?? customer.mileage
+        // 客户签名：有笔画才存，没有签名也能正常保存
+        let signatureData = signatureDrawing.signaturePNGData()
         let record = ServiceRecord(
             date: date,
             type: type,
             items: Array(selectedItems),
             cost: Double(cost) ?? 0,
-            laborFee: Double(laborFee) ?? 0,
+            laborFee: 0,
             mileage: recordMileage,
             nextServiceDate: hasNextDate ? nextServiceDate : nil,
             nextServiceMileage: Int(nextServiceMileage),
-            notes: notes
+            notes: notes,
+            signatureData: signatureData
         )
         if type == .modification {
             for draft in draftParts where !draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -234,7 +371,8 @@ struct ServiceRecordFormView: View {
                     name: draft.name.trimmingCharacters(in: .whitespaces),
                     brand: draft.brand.trimmingCharacters(in: .whitespaces),
                     quantity: max(1, draft.quantity),
-                    unitPrice: Double(draft.unitPrice) ?? 0
+                    unitPrice: Double(draft.unitPrice) ?? 0,
+                    laborFee: Double(draft.laborFee) ?? 0
                 )
                 modelContext.insert(part)
                 record.parts.append(part)
@@ -257,8 +395,14 @@ struct DraftPart: Identifiable {
     var brand = ""
     var quantity = 1
     var unitPrice = ""
+    var laborFee = ""
 
     var subtotal: Double {
         Double(quantity) * (Double(unitPrice) ?? 0)
+    }
+
+    /// 该改件小计（含单独工时费）
+    var partTotal: Double {
+        subtotal + (Double(laborFee) ?? 0)
     }
 }
