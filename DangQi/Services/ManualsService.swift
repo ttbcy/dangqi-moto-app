@@ -79,26 +79,58 @@ enum ManualStore {
         all.filter { $0.status == .downloadable }.count
     }
 
-    /// 某款车的可下载手册（model 字段可能含 "/" 分隔的多款车型，如 "CB500F / CB500FA"）
+    /// 某款车的可下载手册（model 字段可能含 "/" 分隔的多款车型，如 "CB500F / CB500FA"；
+    /// 升仕型号在索引里带 ZT 前缀如 "ZT350-R"，数据库里只记 "350R"，比对时去掉开头的 zt）
     static func manuals(for bike: BikeModel) -> [ManualEntry] {
         all.filter { entry in
             guard entry.status == .downloadable, let model = entry.model else { return false }
-            let bikeKey = normalize(bike.model)
+            let bikeKey = modelKey(bike.model)
             return model.split(separator: "/").contains { part in
-                let key = normalize(String(part))
+                let key = modelKey(String(part))
                 return !key.isEmpty && (key == bikeKey || key.contains(bikeKey) || bikeKey.contains(key))
             }
         }
     }
 
     /// 某品牌的官方入口（用户手册入口 + 维修手册购买/经销商入口）
-    static func portals(for brand: String) -> [ManualEntry] {
-        all.filter { $0.status == .officialLink && $0.brand == brand }
+    /// 注意：索引里的品牌是英文（如 Zontes），数据库里的品牌是中文（如 升仕），
+    /// 用 bike.brandEn 对照，不能直接拿中文品牌去比。
+    static func portals(for bike: BikeModel) -> [ManualEntry] {
+        all.filter { $0.status == .officialLink && brandMatches($0.brand, bike: bike) }
+    }
+
+    /// 某品牌官方入口（按索引品牌名直接查，供阅读器里的“翻译中文”找在线版）
+    static func portals(forBrand brand: String) -> [ManualEntry] {
+        all.filter {
+            $0.status == .officialLink
+                && $0.brand.localizedCaseInsensitiveCompare(brand) == .orderedSame
+        }
     }
 
     /// 某品牌的“未找到”说明（有则返回 notes）
-    static func notFoundNote(for brand: String) -> String? {
-        all.first { $0.status == .notFound && $0.brand == brand }?.notes
+    static func notFoundNote(for bike: BikeModel) -> String? {
+        all.first { $0.status == .notFound && brandMatches($0.brand, bike: bike) }?.notes
+    }
+
+    /// 索引品牌（英文）与数据库品牌对照：优先用 brandEn，个别不一致的用别名表补
+    private static let brandAliases: [String: [String]] = [
+        "Gaojin": ["GK", "高金"],
+    ]
+
+    private static func brandMatches(_ indexBrand: String, bike: BikeModel) -> Bool {
+        let candidates = [bike.brandEn, bike.brand] + (brandAliases[indexBrand] ?? [])
+        return candidates.contains {
+            $0.localizedCaseInsensitiveCompare(indexBrand) == .orderedSame
+        }
+    }
+
+    /// 型号比对键：小写、去空格/·/-，再去掉开头的 zt（如 ZT350-R → 350r）
+    private static func modelKey(_ text: String) -> String {
+        var key = normalize(text)
+        if key.hasPrefix("zt"), key.dropFirst(2).first?.isNumber == true {
+            key = String(key.dropFirst(2))
+        }
+        return key
     }
 
     // MARK: - 加载

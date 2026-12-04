@@ -87,7 +87,7 @@ private struct ManualModelRow: View {
     }
 
     private var portals: [ManualEntry] {
-        ManualStore.portals(for: bike.brand)
+        ManualStore.portals(for: bike)
     }
 
     var body: some View {
@@ -128,7 +128,7 @@ struct ManualListView: View {
     }
 
     private var portals: [ManualEntry] {
-        ManualStore.portals(for: bike.brand)
+        ManualStore.portals(for: bike)
     }
 
     var body: some View {
@@ -171,7 +171,7 @@ struct ManualListView: View {
                         Text("暂无公开免费手册，请向经销商索取")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(.white)
-                        Text(ManualStore.notFoundNote(for: bike.brand) ?? "该车型的官方手册未提供免费公开下载，说明书以随车纸质版和经销商为准。")
+                        Text(ManualStore.notFoundNote(for: bike) ?? "该车型的官方手册未提供免费公开下载，说明书以随车纸质版和经销商为准。")
                             .font(.system(size: 13))
                             .foregroundColor(Color.mutedText)
                     }
@@ -195,9 +195,9 @@ struct ManualListView: View {
 
     /// 该手册所在品牌的用户手册官方入口（供阅读器里的“翻译中文”用 Safari 打开在线版）
     private func portalURL(for manual: ManualEntry) -> URL? {
-        ManualStore.portals(for: manual.brand)
+        ManualStore.portals(forBrand: manual.brand)
             .first { $0.kind == .user }?.officialURL
-            ?? ManualStore.portals(for: manual.brand).first?.officialURL
+            ?? ManualStore.portals(forBrand: manual.brand).first?.officialURL
     }
 }
 
