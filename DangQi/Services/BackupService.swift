@@ -123,7 +123,7 @@ enum BackupService {
             throw BackupError.invalidFormat
         }
 
-        let existing = (try? context.fetch(FetchDescriptor<Customer>())) ?? []
+        var existing = (try? context.fetch(FetchDescriptor<Customer>())) ?? []
         var summary = ImportSummary(addedCustomers: 0, mergedCustomers: 0, addedRecords: 0, skippedRecords: 0)
 
         for backupCustomer in file.customers {
