@@ -89,6 +89,11 @@ final class Customer {
         return false
     }
 
+    /// 当前这条保养提醒是否已完成（看最近一条记录）
+    var isReminderCompleted: Bool {
+        latestRecord?.reminderCompleted ?? false
+    }
+
     /// 到期原因文案
     var dueReason: String {
         guard let latest = latestRecord else { return "" }
@@ -123,6 +128,12 @@ final class ServiceRecord {
     var notes: String = ""
     /// 客户手写签名（PNG 图片数据，可选；客户在师傅手机上直接签名留存确认）
     var signatureData: Data?
+    /// 该次保养提醒是否已完成（师傅在提醒页点“已完成提醒”后置 true）；
+    /// 完成后不再出现在保养提醒页，改在已提醒页里；下次记新记录时新记录默认 false，会重新出现。
+    /// 带默认值，旧库轻量迁移安全（见 v1.1.4 的教训）。
+    var reminderCompleted: Bool = false
+    /// 完成提醒的时间（已提醒页显示“已于某日完成提醒”用）
+    var reminderCompletedAt: Date?
 
     @Relationship(deleteRule: .cascade)
     var parts: [PartItem] = []
