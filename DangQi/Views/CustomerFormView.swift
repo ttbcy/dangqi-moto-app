@@ -47,13 +47,14 @@ struct CustomerFormView: View {
     }
 
     /// 姓名和车牌都相同的历史客户（编辑自己时排除自己）
+    /// 比对时去掉“·”（老数据存的是“豫A·88888”，新输入不带“·”，要能认出是同一辆车）
     private var duplicates: [Customer] {
         let n = name.trimmingCharacters(in: .whitespaces)
-        let p = plate.trimmingCharacters(in: .whitespaces)
+        let p = plate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "·", with: "")
         guard !n.isEmpty, !p.isEmpty else { return [] }
         return allCustomers.filter { c in
             c.name.trimmingCharacters(in: .whitespaces) == n
-                && c.plate.trimmingCharacters(in: .whitespaces) == p
+                && c.plate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "·", with: "") == p
                 && c.persistentModelID != customer?.persistentModelID
         }
     }
@@ -278,7 +279,7 @@ struct PlateInputView: View {
                 }
             }
             HStack(spacing: 6) {
-                Text("\(region)\(letter)·")
+                Text("\(region)\(letter)")
                     .font(.system(size: 17, weight: .bold))
                 TextField("号码，如 88888", text: $rest)
                     .textInputAutocapitalization(.characters)
@@ -317,9 +318,9 @@ struct PlateInputView: View {
         }
     }
 
-    /// 拼回完整车牌写回绑定
+    /// 拼回完整车牌写回绑定（不带“·”，如 豫A88888）
     private func sync() {
         let cleanRest = rest.trimmingCharacters(in: .whitespaces)
-        plate = cleanRest.isEmpty ? "" : "\(region)\(letter)·\(cleanRest)"
+        plate = cleanRest.isEmpty ? "" : "\(region)\(letter)\(cleanRest)"
     }
 }
