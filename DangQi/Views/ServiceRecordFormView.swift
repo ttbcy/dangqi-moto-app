@@ -1,14 +1,17 @@
+import SwiftData
 import SwiftUI
 
 /// 新增服务记录：保养 / 维修 / 改装，改装带改装清单编辑
 struct ServiceRecordFormView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    let customer: Customer
+    @State private var customer: Customer
+    @Query(sort: \Customer.createdAt, order: .reverse) private var allCustomers: [Customer]
+    @State private var customerSearchText = ""
     var record: ServiceRecord? = nil
 
     init(customer: Customer, record: ServiceRecord? = nil) {
-        self.customer = customer
+        _customer = State(initialValue: customer)
         self.record = record
         if let record = record {
             _type = State(initialValue: record.type)
@@ -68,6 +71,20 @@ struct ServiceRecordFormView: View {
         BikeDatabase.lookup(modelName: customer.bikeModel)?.oilReferenceText
     }
 
+    /// 按姓名 / 电话 / 微信 / 车型 / 车牌搜客户（不含当前这位）
+    private var filteredCustomers: [Customer] {
+        let q = customerSearchText.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        return allCustomers.filter { c in
+            c.persistentModelID != customer.persistentModelID
+                && (c.name.localizedCaseInsensitiveContains(q)
+                    || c.phone.localizedCaseInsensitiveContains(q)
+                    || c.wechat.localizedCaseInsensitiveContains(q)
+                    || c.bikeModel.localizedCaseInsensitiveContains(q)
+                    || c.plate.localizedCaseInsensitiveContains(q))
+        }
+    }
+
     /// 按搜索词过滤项目（搜不到时可点下方添加新项目）
     private var filteredProjects: [String] {
         let q = projectSearchText.trimmingCharacters(in: .whitespaces)
@@ -112,6 +129,58 @@ struct ServiceRecordFormView: View {
                     Text(oilReference)
                         .font(.system(size: 13))
                         .foregroundColor(Color.racingOrange)
+                }
+                // 上次的信息：回头客来做新项目时，快速看上次做了什么
+                if let latest = customer.latestRecord {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("上次：\(dateText(latest.date)) · \(latest.type.rawValue)")
+                            .font(.system(size: 13, weight: .bold))
+                        if !latest.items.isEmpty {
+                            Text(latest.items.joined(separator: "、"))
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                        }
+                        Text("上次里程 \(latest.mileage) km · 费用 \(moneyText(latest.total))")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.mutedText)
+                        if let next = latest.nextServiceDate {
+                            Text("下次保养 \(dateText(next))")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.racingOrange)
+                        }
+                    }
+                }
+                // 新建记录时可搜客户切换（改记录时不显示）
+                if record == nil {
+                    TextField("搜客户：姓名 / 电话 / 车牌 / 车型", text: $customerSearchText)
+                    if !customerSearchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        if filteredCustomers.isEmpty {
+                            Text("没找到这个客户，先去建档再记。")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                        }
+                        ForEach(filteredCustomers.prefix(5)) { result in
+                            Button {
+                                customer = result
+                                customerSearchText = ""
+                                hideKeyboard()
+                            } label: {
+                                HStack {
+                                    Text(result.displayName)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundColor(.white)
+                                    Text("\(result.bikeModel) · \(result.plate)")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(Color.mutedText)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(Color.mutedText)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
             }
 
