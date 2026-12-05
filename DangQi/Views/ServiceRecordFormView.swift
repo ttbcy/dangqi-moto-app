@@ -224,6 +224,9 @@ struct ServiceRecordFormView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.garageBackground)
+        .hideKeyboardOnTap()
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneButton()
         .navigationTitle("新增记录")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
