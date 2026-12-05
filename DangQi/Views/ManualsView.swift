@@ -56,6 +56,8 @@ struct ManualsView: View {
         .navigationTitle("维修手册")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "搜品牌 / 车型，如 Bonneville T120")
+        .hideKeyboardOnTap()
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
