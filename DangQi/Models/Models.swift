@@ -20,15 +20,18 @@ enum ServiceType: String, CaseIterable, Codable {
 /// 客户档案
 @Model
 final class Customer {
-    var name: String
-    var phone: String
-    var wechat: String
-    var bikeModel: String
-    var displacement: Int
-    var plate: String
-    var mileage: Int
-    var notes: String
-    var createdAt: Date
+    // 注意：所有非可选属性都必须带默认值，否则 SwiftData 轻量迁移时
+    // 给旧数据库加新列会失败，容器创建失败后 App 会静默退回内存存储，
+    // 数据在每次重启后丢失（v1.1 的 PartItem.laborFee 就是这么出问题的）。
+    var name: String = ""
+    var phone: String = ""
+    var wechat: String = ""
+    var bikeModel: String = ""
+    var displacement: Int = 0
+    var plate: String = ""
+    var mileage: Int = 0
+    var notes: String = ""
+    var createdAt: Date = Date()
     var lastRemindedAt: Date?
 
     @Relationship(deleteRule: .cascade)
@@ -108,15 +111,16 @@ final class Customer {
 /// 一次维修 / 保养 / 改装记录
 @Model
 final class ServiceRecord {
-    var date: Date
-    var typeRaw: String
-    var items: [String]
-    var cost: Double
-    var laborFee: Double
-    var mileage: Int
+    // 非可选属性必须带默认值，原因同 Customer（保证旧库能轻量迁移）。
+    var date: Date = Date()
+    var typeRaw: String = ServiceType.maintenance.rawValue
+    var items: [String] = []
+    var cost: Double = 0
+    var laborFee: Double = 0
+    var mileage: Int = 0
     var nextServiceDate: Date?
     var nextServiceMileage: Int?
-    var notes: String
+    var notes: String = ""
     /// 客户手写签名（PNG 图片数据，可选；客户在师傅手机上直接签名留存确认）
     var signatureData: Data?
 
@@ -174,11 +178,14 @@ final class ServiceRecord {
 /// 一个改件：名称 + 品牌 + 数量 + 单价 + 单独工时费
 @Model
 final class PartItem {
-    var name: String
-    var brand: String
-    var quantity: Int
-    var unitPrice: Double
-    var laborFee: Double
+    // 非可选属性必须带默认值，原因同 Customer。
+    // v1.1 新增的 laborFee 当时没有默认值，导致从 v1.0 升级上来的旧库
+    // 无法迁移，持久化容器创建失败，App 静默退回内存存储，数据每次重启丢失。
+    var name: String = ""
+    var brand: String = ""
+    var quantity: Int = 1
+    var unitPrice: Double = 0
+    var laborFee: Double = 0
 
     init(name: String, brand: String, quantity: Int = 1, unitPrice: Double = 0, laborFee: Double = 0) {
         self.name = name
