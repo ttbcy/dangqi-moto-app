@@ -11,9 +11,25 @@ struct CustomerDetailView: View {
     @State private var showEditForm = false
     @State private var showDeleteConfirm = false
     @State private var showCopyAlert = false
+    @State private var showContactOptions = false
+    @State private var recordToEdit: ServiceRecord?
 
     private var sortedRecords: [ServiceRecord] {
         customer.records.sorted { $0.date > $1.date }
+    }
+
+    /// 拨打客户电话（只留数字后拨号）
+    private func callCustomer() {
+        let digits = customer.phone.filter { $0.isNumber }
+        guard let url = URL(string: "tel://\(digits)"), UIApplication.shared.canOpenURL(url) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    /// 给客户发短信（打开系统短信 App，内容自己填）
+    private func messageCustomer() {
+        let digits = customer.phone.filter { $0.isNumber }
+        guard let url = URL(string: "sms://\(digits)"), UIApplication.shared.canOpenURL(url) else { return }
+        UIApplication.shared.open(url)
     }
 
     var body: some View {
@@ -58,6 +74,16 @@ struct CustomerDetailView: View {
                     }
                 }
 
+                // 联系客户：有电话时可一键打电话或发短信
+                if !customer.phone.isEmpty {
+                    Button {
+                        showContactOptions = true
+                    } label: {
+                        Label("联系客户", systemImage: "phone.fill")
+                    }
+                    .buttonStyle(OrangeButtonStyle())
+                }
+
                 // 服务历史
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -76,7 +102,9 @@ struct CustomerDetailView: View {
                             .padding(.vertical, 8)
                     } else {
                         ForEach(sortedRecords) { record in
-                            RecordDetailCard(customer: customer, record: record)
+                            RecordDetailCard(customer: customer, record: record) {
+                                recordToEdit = record
+                            }
                         }
                     }
                 }
@@ -112,6 +140,16 @@ struct CustomerDetailView: View {
             NavigationStack {
                 CustomerFormView(customer: customer)
             }
+        }
+        .sheet(item: $recordToEdit) { record in
+            NavigationStack {
+                ServiceRecordFormView(customer: customer, record: record)
+            }
+        }
+        .confirmationDialog("联系 \(customer.displayName)", isPresented: $showContactOptions) {
+            Button("打电话 \(customer.phone)") { callCustomer() }
+            Button("发短信") { messageCustomer() }
+            Button("取消", role: .cancel) {}
         }
         .alert("已复制微信号", isPresented: $showCopyAlert) {
             Button("好", role: .cancel) {}
@@ -160,6 +198,7 @@ private struct InfoRow: View {
 struct RecordDetailCard: View {
     let customer: Customer
     let record: ServiceRecord
+    var onEdit: (() -> Void)? = nil
 
     var body: some View {
         GarageCard {
@@ -173,6 +212,11 @@ struct RecordDetailCard: View {
                     Text(moneyText(record.total))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(Color.racingOrange)
+                    if let onEdit = onEdit {
+                        Button("修改") { onEdit() }
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(Color.racingOrange)
+                    }
                 }
                 // 项目标签
                 if !record.items.isEmpty {
