@@ -246,35 +246,31 @@ struct PlateInputView: View {
     @State private var letter = "A"
     @State private var rest = ""
 
-    /// 省份简称：豫排第一（本地河南），其余按常用顺序
+    /// 省份简称：全国 31 个全有，豫排第一（本地河南），不用左右滑，一屏全看得见、点得到
     static let regions = ["豫", "晋", "湘", "京", "津", "冀", "辽", "吉", "黑", "沪", "苏", "浙", "皖", "闽", "赣", "鲁", "鄂", "粤", "桂", "琼", "渝", "川", "贵", "云", "藏", "陕", "甘", "青", "宁", "新", "蒙"]
     static let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("省份简称")
+            Text("省份简称（全国 31 个全有，豫排第一）")
                 .font(.system(size: 13))
                 .foregroundColor(Color.mutedText)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Self.regions, id: \.self) { r in
-                        chip(r, selected: region == r) {
-                            region = r
-                            sync()
-                        }
+            FlowLayout(spacing: 8) {
+                ForEach(Self.regions, id: \.self) { r in
+                    chip(r, selected: region == r) {
+                        region = r
+                        sync()
                     }
                 }
             }
             Text("字母")
                 .font(.system(size: 13))
                 .foregroundColor(Color.mutedText)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Self.letters, id: \.self) { l in
-                        chip(l, selected: letter == l) {
-                            letter = l
-                            sync()
-                        }
+            FlowLayout(spacing: 8) {
+                ForEach(Self.letters, id: \.self) { l in
+                    chip(l, selected: letter == l) {
+                        letter = l
+                        sync()
                     }
                 }
             }
