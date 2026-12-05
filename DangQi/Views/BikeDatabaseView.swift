@@ -92,6 +92,8 @@ struct BikeDatabaseView: View {
         .navigationTitle(onSelect == nil ? "摩托车数据库" : "选择车型")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "搜品牌 / 车型 / 排量，支持模糊搜，如 忍者400")
+        .hideKeyboardOnTap()
+        .scrollDismissesKeyboard(.interactively)
         .toolbar {
             if onSelect != nil {
                 ToolbarItem(placement: .cancellationAction) {
