@@ -46,15 +46,14 @@ struct CustomerFormView: View {
             || !plate.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    /// 姓名和车牌都相同的历史客户（编辑自己时排除自己）
-    /// 比对时去掉“·”（老数据存的是“豫A·88888”，新输入不带“·”，要能认出是同一辆车）
+    /// 车牌号相同的历史客户（编辑自己时排除自己）。
+    /// 填完车牌号就查：车牌是车的唯一标识，同车牌就是同一辆车，不管姓名是否一样。
+    /// 比对时去掉“·”（老数据存的是“豫A·88888”，新输入不带“·”，要能认出是同一辆车）。
     private var duplicates: [Customer] {
-        let n = name.trimmingCharacters(in: .whitespaces)
         let p = plate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "·", with: "")
-        guard !n.isEmpty, !p.isEmpty else { return [] }
+        guard !p.isEmpty else { return [] }
         return allCustomers.filter { c in
-            c.name.trimmingCharacters(in: .whitespaces) == n
-                && c.plate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "·", with: "") == p
+            c.plate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "·", with: "") == p
                 && c.persistentModelID != customer?.persistentModelID
         }
     }
@@ -99,12 +98,12 @@ struct CustomerFormView: View {
                     .keyboardType(.numberPad)
             }
 
-            // 发现重复客户：姓名和车牌都相同，提示合并，避免重复录入
+            // 车牌号重复：填完车牌就查，相同提示合并，避免重复录入
             if !duplicates.isEmpty && !ignoreDuplicate {
                 Section {
                     ForEach(duplicates) { dup in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("发现重复客户")
+                            Text("车牌号已有客户")
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundColor(Color.racingOrange)
                             Text("\(dup.displayName) · \(dup.bikeModel) · \(dup.plate)")
@@ -173,7 +172,7 @@ struct CustomerFormView: View {
         } message: {
             Text("请至少填写姓名、车型或车牌号中的一项。")
         }
-        .alert("发现重复客户", isPresented: $showDuplicateAlert) {
+        .alert("车牌号已有客户", isPresented: $showDuplicateAlert) {
             Button("合并到已有客户") {
                 if let dup = duplicates.first { mergeInto(dup) }
             }
@@ -183,7 +182,7 @@ struct CustomerFormView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("已有同名同车牌的客户：\(duplicates.first?.displayName ?? "") · \(duplicates.first?.plate ?? "")。合并会把新填的内容补进已有档案，不会重复建档。")
+            Text("车牌号 \(duplicates.first?.plate ?? "") 已有客户：\(duplicates.first?.displayName ?? "")。合并会把新填的内容补进已有档案，不会重复建档。")
         }
     }
 
