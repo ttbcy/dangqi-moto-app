@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// 新建 / 编辑客户档案：姓名、手机号、微信号均为选填
@@ -6,6 +7,10 @@ struct CustomerFormView: View {
     @Environment(\.dismiss) private var dismiss
 
     var customer: Customer?
+
+    @Query(sort: \Customer.createdAt) private var allCustomers: [Customer]
+    @State private var ignoreDuplicate = false
+    @State private var showDuplicateAlert = false
 
     @State private var name = ""
     @State private var phone = ""
@@ -39,6 +44,18 @@ struct CustomerFormView: View {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
             || !bikeModel.trimmingCharacters(in: .whitespaces).isEmpty
             || !plate.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// 姓名和车牌都相同的历史客户（编辑自己时排除自己）
+    private var duplicates: [Customer] {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        let p = plate.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, !p.isEmpty else { return [] }
+        return allCustomers.filter { c in
+            c.name.trimmingCharacters(in: .whitespaces) == n
+                && c.plate.trimmingCharacters(in: .whitespaces) == p
+                && c.persistentModelID != customer?.persistentModelID
+        }
     }
 
     var body: some View {
@@ -76,10 +93,39 @@ struct CustomerFormView: View {
                 }
                 TextField("排量（cc），如 399", text: $displacement)
                     .keyboardType(.numberPad)
-                TextField("车牌号，如 豫A·88888", text: $plate)
-                    .textInputAutocapitalization(.characters)
+                PlateInputView(plate: $plate)
                 TextField("当前公里数（km）", text: $mileage)
                     .keyboardType(.numberPad)
+            }
+
+            // 发现重复客户：姓名和车牌都相同，提示合并，避免重复录入
+            if !duplicates.isEmpty && !ignoreDuplicate {
+                Section {
+                    ForEach(duplicates) { dup in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("发现重复客户")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(Color.racingOrange)
+                            Text("\(dup.displayName) · \(dup.bikeModel) · \(dup.plate)")
+                                .font(.system(size: 14))
+                                .foregroundColor(Color.mutedText)
+                            Button {
+                                mergeInto(dup)
+                            } label: {
+                                Text("合并到已有客户")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                            }
+                            .buttonStyle(OrangeButtonStyle())
+                            Button("这是不同客户，仍要新建") {
+                                ignoreDuplicate = true
+                            }
+                            .font(.system(size: 14))
+                            .foregroundColor(Color.mutedText)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        }
+                    }
+                }
             }
 
             Section("备注") {
@@ -126,11 +172,41 @@ struct CustomerFormView: View {
         } message: {
             Text("请至少填写姓名、车型或车牌号中的一项。")
         }
+        .alert("发现重复客户", isPresented: $showDuplicateAlert) {
+            Button("合并到已有客户") {
+                if let dup = duplicates.first { mergeInto(dup) }
+            }
+            Button("仍要新建") {
+                ignoreDuplicate = true
+                save()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("已有同名同车牌的客户：\(duplicates.first?.displayName ?? "") · \(duplicates.first?.plate ?? "")。合并会把新填的内容补进已有档案，不会重复建档。")
+        }
+    }
+
+    /// 合并到已有客户：只补空项，不覆盖已有内容
+    private func mergeInto(_ dup: Customer) {
+        if dup.name.isEmpty { dup.name = name.trimmingCharacters(in: .whitespaces) }
+        if dup.phone.isEmpty { dup.phone = phone.trimmingCharacters(in: .whitespaces) }
+        if dup.wechat.isEmpty { dup.wechat = wechat.trimmingCharacters(in: .whitespaces) }
+        if dup.bikeModel.isEmpty { dup.bikeModel = bikeModel.trimmingCharacters(in: .whitespaces) }
+        if dup.displacement == 0 { dup.displacement = Int(displacement) ?? 0 }
+        if dup.plate.isEmpty { dup.plate = plate.trimmingCharacters(in: .whitespaces) }
+        if dup.mileage == 0 { dup.mileage = Int(mileage) ?? 0 }
+        if dup.notes.isEmpty { dup.notes = notes }
+        try? modelContext.save()
+        dismiss()
     }
 
     private func save() {
         if !isValid {
             showValidationAlert = true
+            return
+        }
+        if !ignoreDuplicate, !duplicates.isEmpty {
+            showDuplicateAlert = true
             return
         }
         let displacementValue = Int(displacement) ?? 0
@@ -159,5 +235,91 @@ struct CustomerFormView: View {
         }
         try? modelContext.save()
         dismiss()
+    }
+}
+
+/// 车牌快捷输入：先点省份简称（豫排第一），再点字母，最后手输号码，拼成“豫A·88888”
+struct PlateInputView: View {
+    @Binding var plate: String
+    @State private var region = "豫"
+    @State private var letter = "A"
+    @State private var rest = ""
+
+    /// 省份简称：豫排第一（本地河南），其余按常用顺序
+    static let regions = ["豫", "晋", "湘", "京", "津", "冀", "辽", "吉", "黑", "沪", "苏", "浙", "皖", "闽", "赣", "鲁", "鄂", "粤", "桂", "琼", "渝", "川", "贵", "云", "藏", "陕", "甘", "青", "宁", "新", "蒙"]
+    static let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("省份简称")
+                .font(.system(size: 13))
+                .foregroundColor(Color.mutedText)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Self.regions, id: \.self) { r in
+                        chip(r, selected: region == r) {
+                            region = r
+                            sync()
+                        }
+                    }
+                }
+            }
+            Text("字母")
+                .font(.system(size: 13))
+                .foregroundColor(Color.mutedText)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Self.letters, id: \.self) { l in
+                        chip(l, selected: letter == l) {
+                            letter = l
+                            sync()
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                Text("\(region)\(letter)·")
+                    .font(.system(size: 17, weight: .bold))
+                TextField("号码，如 88888", text: $rest)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .onChange(of: rest) { _, _ in sync() }
+            }
+        }
+        .onAppear { parse() }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(selected ? .white : Color.mutedText)
+                .frame(width: 36, height: 36)
+                .background(selected ? Color.racingOrange : Color.white.opacity(0.1))
+                .cornerRadius(8)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 编辑已有客户时，把存着的车牌拆回省简称 + 字母 + 号码
+    private func parse() {
+        let p = plate.trimmingCharacters(in: .whitespaces)
+        guard !p.isEmpty else { return }
+        let chars = Array(p)
+        if chars.count >= 2, Self.regions.contains(String(chars[0])), Self.letters.contains(String(chars[1])) {
+            region = String(chars[0])
+            letter = String(chars[1])
+            var tail = String(chars.dropFirst(2))
+            if tail.hasPrefix("·") { tail.removeFirst() }
+            rest = tail
+        } else {
+            rest = p
+        }
+    }
+
+    /// 拼回完整车牌写回绑定
+    private func sync() {
+        let cleanRest = rest.trimmingCharacters(in: .whitespaces)
+        plate = cleanRest.isEmpty ? "" : "\(region)\(letter)·\(cleanRest)"
     }
 }
