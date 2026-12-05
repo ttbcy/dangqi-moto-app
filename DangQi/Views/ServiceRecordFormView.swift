@@ -5,6 +5,24 @@ struct ServiceRecordFormView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     let customer: Customer
+    var record: ServiceRecord? = nil
+
+    init(customer: Customer, record: ServiceRecord? = nil) {
+        self.customer = customer
+        self.record = record
+        if let record = record {
+            _type = State(initialValue: record.type)
+            _selectedItems = State(initialValue: Set(record.items))
+            _date = State(initialValue: record.date)
+            _cost = State(initialValue: record.cost > 0 ? String(format: "%g", record.cost) : "")
+            _mileage = State(initialValue: record.mileage > 0 ? "\(record.mileage)" : "")
+            _hasNextDate = State(initialValue: record.nextServiceDate != nil)
+            _nextServiceDate = State(initialValue: record.nextServiceDate ?? Calendar.current.date(byAdding: .month, value: 12, to: Date()) ?? Date())
+            _nextServiceMileage = State(initialValue: record.nextServiceMileage.map { "\($0)" } ?? "")
+            _notes = State(initialValue: record.notes)
+            _draftParts = State(initialValue: record.parts.map { DraftPart(from: $0) })
+        }
+    }
 
     @State private var type: ServiceType = .maintenance
     @State private var selectedItems: Set<String> = []
@@ -20,6 +38,7 @@ struct ServiceRecordFormView: View {
     @State private var notes = ""
     @State private var draftParts: [DraftPart] = []
     @State private var showValidationAlert = false
+    @State private var projectSearchText = ""
 
     private var partsTotal: Double {
         draftParts.reduce(0) { $0 + $1.subtotal }
@@ -47,6 +66,13 @@ struct ServiceRecordFormView: View {
     /// 该客户车型的保养机油参考（数据库查到时显示）
     private var oilReference: String? {
         BikeDatabase.lookup(modelName: customer.bikeModel)?.oilReferenceText
+    }
+
+    /// 按搜索词过滤项目（搜不到时可点下方添加新项目）
+    private var filteredProjects: [String] {
+        let q = projectSearchText.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return projectOptions }
+        return projectOptions.filter { $0.localizedCaseInsensitiveContains(q) }
     }
 
     // MARK: - 改件草稿的安全绑定
@@ -99,8 +125,14 @@ struct ServiceRecordFormView: View {
             }
 
             Section("项目（可多选）") {
+                TextField("搜项目，如 换机油", text: $projectSearchText)
+                if filteredProjects.isEmpty {
+                    Text("没找到相关项目，点下方“添加项目”新建一个。")
+                        .font(.system(size: 14))
+                        .foregroundColor(Color.mutedText)
+                }
                 FlowLayout(spacing: 8) {
-                    ForEach(projectOptions, id: \.self) { item in
+                    ForEach(filteredProjects, id: \.self) { item in
                         let selected = selectedItems.contains(item)
                         let isCustom = CustomProjectStore.isCustom(item)
                         HStack(spacing: 4) {
@@ -213,7 +245,7 @@ struct ServiceRecordFormView: View {
                 Button {
                     save()
                 } label: {
-                    Text("保存记录")
+                    Text(record == nil ? "保存记录" : "保存修改")
                         .font(.system(size: 17, weight: .bold))
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
@@ -227,7 +259,7 @@ struct ServiceRecordFormView: View {
         .hideKeyboardOnTap()
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneButton()
-        .navigationTitle("新增记录")
+        .navigationTitle(record == nil ? "新增记录" : "修改记录")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -317,6 +349,40 @@ struct ServiceRecordFormView: View {
             return
         }
         let recordMileage = Int(mileage) ?? customer.mileage
+        if let record = record {
+            // 修改已有记录：原地更新各字段
+            record.date = date
+            record.typeRaw = type.rawValue
+            record.items = Array(selectedItems)
+            record.cost = Double(cost) ?? 0
+            record.mileage = recordMileage
+            record.nextServiceDate = hasNextDate ? nextServiceDate : nil
+            record.nextServiceMileage = Int(nextServiceMileage)
+            record.notes = notes
+            // 改装清单：先删旧改件，再按新草稿重建（工时费跟着改件一起改）
+            let oldParts = record.parts
+            record.parts.removeAll()
+            for old in oldParts { modelContext.delete(old) }
+            if type == .modification {
+                for draft in draftParts where !draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let part = PartItem(
+                        name: draft.name.trimmingCharacters(in: .whitespaces),
+                        brand: draft.brand.trimmingCharacters(in: .whitespaces),
+                        quantity: max(1, draft.quantity),
+                        unitPrice: Double(draft.unitPrice) ?? 0,
+                        laborFee: Double(draft.laborFee) ?? 0
+                    )
+                    modelContext.insert(part)
+                    record.parts.append(part)
+                }
+            }
+            if recordMileage > customer.mileage {
+                customer.mileage = recordMileage
+            }
+            try? modelContext.save()
+            dismiss()
+            return
+        }
         let record = ServiceRecord(
             date: date,
             type: type,
@@ -359,6 +425,15 @@ struct DraftPart: Identifiable {
     var quantity = 1
     var unitPrice = ""
     var laborFee = ""
+
+    /// 从已有改件生成草稿（修改记录时回填表单）
+    init(from part: PartItem) {
+        self.name = part.name
+        self.brand = part.brand
+        self.quantity = part.quantity
+        self.unitPrice = part.unitPrice > 0 ? String(format: "%g", part.unitPrice) : ""
+        self.laborFee = part.laborFee > 0 ? String(format: "%g", part.laborFee) : ""
+    }
 
     var subtotal: Double {
         Double(quantity) * (Double(unitPrice) ?? 0)
