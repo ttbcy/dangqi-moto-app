@@ -23,16 +23,15 @@ struct DangQiApp: App {
         if let persistent = try? ModelContainer(for: Customer.self, ServiceRecord.self, PartItem.self) {
             return persistent
         }
-        if let url = ModelConfiguration().url {
-            let fm = FileManager.default
-            let sidecars = [
-                url,
-                URL(fileURLWithPath: url.path + "-wal"),
-                URL(fileURLWithPath: url.path + "-shm"),
-            ]
-            for file in sidecars {
-                try? fm.removeItem(at: file)
-            }
+        let url = ModelConfiguration().url
+        let fm = FileManager.default
+        let sidecars = [
+            url,
+            URL(fileURLWithPath: url.path + "-wal"),
+            URL(fileURLWithPath: url.path + "-shm"),
+        ]
+        for file in sidecars {
+            try? fm.removeItem(at: file)
         }
         if let persistent = try? ModelContainer(for: Customer.self, ServiceRecord.self, PartItem.self) {
             return persistent
