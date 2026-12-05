@@ -11,8 +11,14 @@ struct RemindersView: View {
     @State private var showCannotSendAlert = false
     @State private var showSentToast = false
 
+    /// 待提醒的到期客户（已完成提醒的除外）
     private var dueCustomers: [Customer] {
-        customers.filter { $0.isDue }
+        customers.filter { $0.isDue && !$0.isReminderCompleted }
+    }
+
+    /// 已完成提醒的客户：最近一条记录的提醒已完成
+    private var remindedCustomers: [Customer] {
+        customers.filter { $0.isReminderCompleted }
     }
 
     var body: some View {
@@ -28,6 +34,25 @@ struct RemindersView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(Color.racingOrange.opacity(0.08))
+
+                NavigationLink(destination: RemindedCustomersView()) {
+                    HStack {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(Color.wechatGreen)
+                        Text("已提醒客户")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text("\(remindedCustomers.count) 位")
+                            .font(.system(size: 14))
+                            .foregroundColor(Color.mutedText)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.mutedText)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
 
                 if dueCustomers.isEmpty {
                     Spacer()
@@ -45,9 +70,11 @@ struct RemindersView: View {
                     Spacer()
                 } else {
                     List(dueCustomers) { customer in
-                        ReminderRowView(customer: customer) {
-                            sendReminder(to: customer)
-                        }
+                        ReminderRowView(
+                            customer: customer,
+                            onSend: { sendReminder(to: customer) },
+                            onComplete: { markReminderCompleted(for: customer) }
+                        )
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -94,11 +121,19 @@ struct RemindersView: View {
             showCannotSendAlert = true
         }
     }
+
+    /// 标记该客户当前这条提醒已完成：从提醒页移走，改在已提醒页里
+    private func markReminderCompleted(for customer: Customer) {
+        customer.latestRecord?.reminderCompleted = true
+        customer.latestRecord?.reminderCompletedAt = Date()
+        try? modelContext.save()
+    }
 }
 
 private struct ReminderRowView: View {
     let customer: Customer
     let onSend: () -> Void
+    let onComplete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -157,6 +192,12 @@ private struct ReminderRowView: View {
                     .font(.system(size: 13))
                     .foregroundColor(Color.mutedText)
             }
+            Button(action: onComplete) {
+                Label("已完成提醒", systemImage: "checkmark.circle")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(Color.wechatGreen)
+            }
+            .buttonStyle(.plain)
         }
         .padding(16)
         .background(Color.cardBackground)
@@ -165,5 +206,83 @@ private struct ReminderRowView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color.cardBorder, lineWidth: 1)
         )
+    }
+}
+
+/// 已提醒页面：已完成提醒的客户，不再出现在保养提醒页；点错可恢复
+struct RemindedCustomersView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \Customer.createdAt, order: .reverse) private var customers: [Customer]
+
+    private var remindedCustomers: [Customer] {
+        customers.filter { $0.isReminderCompleted }
+    }
+
+    var body: some View {
+        Group {
+            if remindedCustomers.isEmpty {
+                VStack(spacing: 12) {
+                    Spacer()
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 44))
+                        .foregroundColor(Color.mutedText)
+                    Text("暂无已提醒客户")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("在保养提醒页点“已完成提醒”的客户会出现在这里。")
+                        .font(.system(size: 14))
+                        .foregroundColor(Color.mutedText)
+                    Spacer()
+                }
+            } else {
+                List(remindedCustomers) { customer in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(customer.displayName)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text("\(customer.bikeModel) · \(customer.plate)")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(Color.racingOrange)
+                            }
+                            Spacer()
+                            Button("恢复提醒") {
+                                customer.latestRecord?.reminderCompleted = false
+                                customer.latestRecord?.reminderCompletedAt = nil
+                                try? modelContext.save()
+                            }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Color.racingOrange)
+                        }
+                        if let completedAt = customer.latestRecord?.reminderCompletedAt {
+                            Text("已于 \(dateText(completedAt)) 完成提醒")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                        }
+                        if !customer.dueReason.isEmpty {
+                            Text(customer.dueReason)
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.racingOrange)
+                        }
+                    }
+                    .padding(16)
+                    .background(Color.cardBackground)
+                    .cornerRadius(16)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color.cardBorder, lineWidth: 1)
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .background(Color.garageBackground)
+        .navigationTitle("已提醒客户")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
