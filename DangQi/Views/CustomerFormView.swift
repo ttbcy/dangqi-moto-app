@@ -102,6 +102,9 @@ struct CustomerFormView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.garageBackground)
+        .hideKeyboardOnTap()
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneButton()
         .navigationTitle(customer == nil ? "新建客户" : "编辑客户")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
