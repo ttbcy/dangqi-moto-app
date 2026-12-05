@@ -275,15 +275,46 @@ func hideKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
+/// 点空白处收起键盘：给 keyWindow 挂一个只旁观、不拦截的点击识别器。
+/// 之前两版的问题：onTapGesture / simultaneousGesture 挂在 Form、TabView 上会抢走
+/// 按钮和列表行的点击——v1.1.5 添加改件点不动；v1.1.6 单指点不动，要两个手指一起点
+/// 才行（多一个触点让手势识别失败，点击才漏到按钮上）。
+/// cancelsTouchesInView = false 的识别器只看不拦，按钮、列表行照常响应。
+final class KeyboardDismissTap: NSObject {
+    static let shared = KeyboardDismissTap()
+    private var recognizer: UITapGestureRecognizer?
+
+    func install() {
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow }) else { return }
+        if let recognizer = recognizer {
+            // 已装过：确认还在当前 keyWindow 上，不在就挪过去
+            if recognizer.view != window {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                window.addGestureRecognizer(recognizer)
+            }
+            return
+        }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        tap.cancelsTouchesInView = false
+        window.addGestureRecognizer(tap)
+        recognizer = tap
+    }
+
+    @objc private func dismissKeyboard() {
+        hideKeyboard()
+    }
+}
+
 extension View {
-    /// 点空白处收起键盘。
-    /// 注意：不能用 onTapGesture——它会抢走 Form/List 里按钮的点击，
-    /// v1.1.5 的“添加改件 / 添加项目”点不动就是这么来的。
-    /// 用 simultaneousGesture：手势和按钮同时识别，互不干扰。
+    /// 点空白处收起键盘（不抢按钮点击，见 KeyboardDismissTap）。
+    /// 装一次全 App 生效，各页面调它只是确保装上。
     func hideKeyboardOnTap() -> some View {
-        self.simultaneousGesture(
-            TapGesture().onEnded { hideKeyboard() }
-        )
+        self.onAppear {
+            KeyboardDismissTap.shared.install()
+        }
     }
 
     /// 在键盘上方加一排工具条，右端放“完成”按钮，数字键盘没有确定键时用它收起。
