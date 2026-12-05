@@ -133,38 +133,7 @@ struct ServiceRecordFormView: View {
                 }
                 FlowLayout(spacing: 8) {
                     ForEach(filteredProjects, id: \.self) { item in
-                        let selected = selectedItems.contains(item)
-                        let isCustom = CustomProjectStore.isCustom(item)
-                        HStack(spacing: 4) {
-                            Button {
-                                if selected {
-                                    selectedItems.remove(item)
-                                } else {
-                                    selectedItems.insert(item)
-                                }
-                            } label: {
-                                Text(item)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(selected ? .white : Color.mutedText)
-                            }
-                            .buttonStyle(.plain)
-                            if isCustom {
-                                Button {
-                                    selectedItems.remove(item)
-                                    CustomProjectStore.remove(item)
-                                    projectOptions = CustomProjectStore.allProjects
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(selected ? .white.opacity(0.8) : Color.mutedText)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(selected ? Color.racingOrange : Color.white.opacity(0.1))
-                        .cornerRadius(16)
+                        projectChip(for: item)
                     }
                 }
                 .padding(.vertical, 4)
@@ -287,6 +256,42 @@ struct ServiceRecordFormView: View {
         } message: {
             Text(type == .modification ? "改装至少要添加一个改件。" : "请至少选择一个项目或填写费用。")
         }
+    }
+
+    /// 一个项目多选 chip（抽出来给编译器减负，避免 Section 里表达式过大报 type-check 超时）
+    private func projectChip(for item: String) -> some View {
+        let selected = selectedItems.contains(item)
+        let isCustom = CustomProjectStore.isCustom(item)
+        return HStack(spacing: 4) {
+            Button {
+                if selected {
+                    selectedItems.remove(item)
+                } else {
+                    selectedItems.insert(item)
+                }
+            } label: {
+                Text(item)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(selected ? .white : Color.mutedText)
+            }
+            .buttonStyle(.plain)
+            if isCustom {
+                Button {
+                    selectedItems.remove(item)
+                    CustomProjectStore.remove(item)
+                    projectOptions = CustomProjectStore.allProjects
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(selected ? .white.opacity(0.8) : Color.mutedText)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(selected ? Color.racingOrange : Color.white.opacity(0.1))
+        .cornerRadius(16)
     }
 
     /// 一行改件编辑（通过安全绑定读写，删除不会闪退）
@@ -425,6 +430,9 @@ struct DraftPart: Identifiable {
     var quantity = 1
     var unitPrice = ""
     var laborFee = ""
+
+    /// 无参初始化（显式保留：加了 init(from:) 后 Swift 不再自动生成 DraftPart()）
+    init() {}
 
     /// 从已有改件生成草稿（修改记录时回填表单）
     init(from part: PartItem) {
