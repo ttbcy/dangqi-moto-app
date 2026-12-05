@@ -276,11 +276,14 @@ func hideKeyboard() {
 }
 
 extension View {
-    /// 点空白处收起键盘。点按钮、点输入框本身不受影响（点输入框会先收起再聚焦到新框）。
+    /// 点空白处收起键盘。
+    /// 注意：不能用 onTapGesture——它会抢走 Form/List 里按钮的点击，
+    /// v1.1.5 的“添加改件 / 添加项目”点不动就是这么来的。
+    /// 用 simultaneousGesture：手势和按钮同时识别，互不干扰。
     func hideKeyboardOnTap() -> some View {
-        self.onTapGesture {
-            hideKeyboard()
-        }
+        self.simultaneousGesture(
+            TapGesture().onEnded { hideKeyboard() }
+        )
     }
 
     /// 在键盘上方加一排工具条，右端放“完成”按钮，数字键盘没有确定键时用它收起。
