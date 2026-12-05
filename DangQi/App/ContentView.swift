@@ -37,6 +37,8 @@ struct ContentView: View {
                 .tag(4)
         }
         .tint(Color.racingOrange)
+        .hideKeyboardOnTap()
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
