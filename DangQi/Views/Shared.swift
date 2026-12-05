@@ -266,3 +266,32 @@ struct ShareButtonsView: View {
         }
     }
 }
+
+// MARK: - 收起键盘
+
+/// 收起当前键盘。数字键盘（numberPad / decimalPad / phonePad）自带键盘上没有确定键，
+/// 只能靠点空白处或键盘上方的“完成”按钮收起。
+func hideKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+extension View {
+    /// 点空白处收起键盘。点按钮、点输入框本身不受影响（点输入框会先收起再聚焦到新框）。
+    func hideKeyboardOnTap() -> some View {
+        self.onTapGesture {
+            hideKeyboard()
+        }
+    }
+
+    /// 在键盘上方加一排工具条，右端放“完成”按钮，数字键盘没有确定键时用它收起。
+    func keyboardDoneButton() -> some View {
+        self.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") {
+                    hideKeyboard()
+                }
+            }
+        }
+    }
+}
