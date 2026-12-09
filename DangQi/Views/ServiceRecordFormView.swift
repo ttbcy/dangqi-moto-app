@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// 新增服务记录：保养 / 维修 / 改装，改装带改装清单编辑
+/// 新增服务记录：维修 / 改装，改装带改装清单编辑
+/// 保养记录不在这里建，保养已单独拿出来做保养页面（MaintenancePageView）
 struct ServiceRecordFormView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -27,7 +28,7 @@ struct ServiceRecordFormView: View {
         }
     }
 
-    @State private var type: ServiceType = .maintenance
+    @State private var type: ServiceType = .repair
     @State private var selectedItems: Set<String> = []
     @State private var projectOptions: [String] = CustomProjectStore.allProjects
     @State private var showAddProject = false
@@ -186,7 +187,8 @@ struct ServiceRecordFormView: View {
 
             Section("类型") {
                 Picker("类型", selection: $type) {
-                    ForEach(ServiceType.allCases, id: \.self) { t in
+                    // 保养已单独拿出来做保养页面，这里只留维修和改装
+                    ForEach([ServiceType.repair, ServiceType.modification], id: \.self) { t in
                         Text(t.rawValue).tag(t)
                     }
                 }

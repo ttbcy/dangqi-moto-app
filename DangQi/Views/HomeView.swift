@@ -8,6 +8,7 @@ struct HomeView: View {
 
     @State private var showNewCustomer = false
     @State private var showPickCustomer = false
+    @State private var showMaintenancePage = false
     @State private var recordCustomer: Customer?
 
     private var dueCustomers: [Customer] {
@@ -79,6 +80,9 @@ struct HomeView: View {
                         }
                         QuickEntryButton(title: "新增记录", icon: "wrench.fill") {
                             showPickCustomer = true
+                        }
+                        QuickEntryButton(title: "保养", icon: "wrench.and.screwdriver.fill") {
+                            showMaintenancePage = true
                         }
                         QuickEntryButton(title: "发提醒", icon: "message.fill") {
                             selectedTab = 2
@@ -191,6 +195,11 @@ struct HomeView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showMaintenancePage) {
+                NavigationStack {
+                    MaintenancePageView()
+                }
+            }
             .sheet(item: $recordCustomer) { customer in
                 NavigationStack {
                     ServiceRecordFormView(customer: customer)
@@ -214,6 +223,8 @@ private struct QuickEntryButton: View {
                 Text(title)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)

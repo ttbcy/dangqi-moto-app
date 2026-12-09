@@ -195,10 +195,15 @@ private struct InfoRow: View {
 }
 
 /// 时间线里的一条记录卡片（保养/维修记录带一键分享；改装记录在清单页分享）
+/// 项目 chip 每个都带删除叉，点一下直接从这条记录里删掉并保存，不用进完整表单；
+/// 卡片上的“添加项目”从统一池子里选，点一下立即加上并保存
 struct RecordDetailCard: View {
+    @Environment(\.modelContext) private var modelContext
     let customer: Customer
     let record: ServiceRecord
     var onEdit: (() -> Void)? = nil
+
+    @State private var showAddItem = false
 
     var body: some View {
         GarageCard {
@@ -218,9 +223,25 @@ struct RecordDetailCard: View {
                             .foregroundColor(Color.racingOrange)
                     }
                 }
-                // 项目标签
+                // 项目标签：每个 chip 都带删除叉，点一下从这条记录里删掉并立即保存
                 if !record.items.isEmpty {
-                    FlowChips(items: record.items)
+                    FlowChips(items: record.items) { item in
+                        record.items.removeAll { $0 == item }
+                        try? modelContext.save()
+                    }
+                }
+                Button {
+                    showAddItem = true
+                } label: {
+                    Label("添加项目", systemImage: "plus.circle.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Color.racingOrange)
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showAddItem) {
+                    NavigationStack {
+                        AddItemToRecordView(record: record)
+                    }
                 }
                 HStack(spacing: 16) {
                     Label("\(record.mileage) km", systemImage: "gauge.with.dots.needle.50percent")
@@ -287,20 +308,132 @@ struct RecordDetailCard: View {
     }
 }
 
-/// 自动换行的标签云
+/// 自动换行的标签云；传 onDelete 时每个 chip 都带删除叉，点一下回调删掉该项目
 struct FlowChips: View {
     let items: [String]
+    var onDelete: ((String) -> Void)? = nil
 
     var body: some View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
-                Text(item)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.12))
-                    .cornerRadius(14)
+                HStack(spacing: 4) {
+                    Text(item)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white)
+                    if let onDelete = onDelete {
+                        Button {
+                            onDelete(item)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.12))
+                .cornerRadius(14)
+            }
+        }
+    }
+}
+
+/// 给一条已有记录加项目：保养记录从 23 个保养项目里选，
+/// 维修/改装记录从原项目库里选；已经在记录里的不出现，
+/// 点一下立即加进这条记录并保存，不用再点保存；可连续加多个，点“完成”返回
+private struct AddItemToRecordView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    let record: ServiceRecord
+
+    @State private var searchText = ""
+
+    /// 这条记录能加的项目：保养记录从 23 个保养项目里选，
+    /// 维修/改装记录从原项目库里选；已经在记录里的项目不出现
+    private var availableItems: [String] {
+        let pool: [String]
+        if record.type == .maintenance {
+            pool = MaintenanceItemStore.Category.allCases.flatMap { MaintenanceItemStore.items(for: $0) }
+        } else {
+            pool = CustomProjectStore.allProjects
+        }
+        let q = searchText.trimmingCharacters(in: .whitespaces)
+        return pool.filter { item in
+            !isAlreadyInRecord(item)
+                && (q.isEmpty || item.localizedCaseInsensitiveContains(q))
+        }
+    }
+
+    /// 这个项目是不是已经在记录里（保养记录里旧叫法也算已有：
+    /// 老记录存的“换机油”和保养库里的“机油更换”是同一个项目）
+    private func isAlreadyInRecord(_ item: String) -> Bool {
+        if record.items.contains(item) { return true }
+        guard record.type == .maintenance,
+              let legacy = Self.legacyName(of: item)
+        else { return false }
+        return record.items.contains(legacy)
+    }
+
+    /// 保养项目规范名 → 老记录里可能存的旧叫法
+    private static let legacyNames: [String: String] = [
+        "机油更换": "换机油",
+        "机油滤芯更换": "换机滤",
+        "刹车片更换": "换刹车片",
+        "轮胎更换": "换轮胎",
+        "链条更换": "换链条",
+        "火花塞更换": "换火花塞",
+        "空气滤芯更换": "换空滤",
+        "刹车制动油更换": "换刹车油",
+    ]
+
+    private static func legacyName(of canonicalName: String) -> String? {
+        legacyNames[canonicalName]
+    }
+
+    var body: some View {
+        List {
+            Section {
+                TextField("搜项目", text: $searchText)
+            }
+            if availableItems.isEmpty {
+                Text(searchText.trimmingCharacters(in: .whitespaces).isEmpty
+                     ? "项目库里的项目都已经在这条记录里了。"
+                     : "没找到相关项目。")
+                    .font(.system(size: 15))
+                    .foregroundColor(Color.mutedText)
+            }
+            ForEach(availableItems, id: \.self) { item in
+                Button {
+                    record.items.append(item)
+                    try? modelContext.save()
+                } label: {
+                    HStack {
+                        Text(item)
+                            .font(.system(size: 16))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundColor(Color.racingOrange)
+                    }
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.cardBackground)
+            }
+            Section {
+                Text("点一下就加进这条记录并保存，不用再点保存；加完的项目会从列表里消失，点右上角“完成”返回。")
+                    .font(.system(size: 13))
+                    .foregroundColor(Color.mutedText)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.garageBackground)
+        .navigationTitle("添加项目")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") { dismiss() }
             }
         }
     }
