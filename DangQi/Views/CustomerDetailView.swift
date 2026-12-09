@@ -214,8 +214,8 @@ struct RecordDetailCard: View {
                         .font(.system(size: 14))
                         .foregroundColor(Color.mutedText)
                     Spacer()
-                    Text(moneyText(record.total))
-                        .font(.system(size: 16, weight: .bold))
+                    Text("总价 \(moneyText(record.total))")
+                        .font(.system(size: 17, weight: .bold))
                         .foregroundColor(Color.racingOrange)
                     if let onEdit = onEdit {
                         Button("修改") { onEdit() }
@@ -223,12 +223,27 @@ struct RecordDetailCard: View {
                             .foregroundColor(Color.racingOrange)
                     }
                 }
-                // 项目标签：每个 chip 都带删除叉，点一下从这条记录里删掉并立即保存
+                // 项目标签：✓ 的项目带绿色 ✓，点 × 从这条记录里删掉并立即保存
                 if !record.items.isEmpty {
-                    FlowChips(items: record.items) { item in
+                    FlowChips(items: record.items, mark: "✓", markColor: Color(red: 0.2, green: 0.75, blue: 0.4)) { item in
                         record.items.removeAll { $0 == item }
                         try? modelContext.save()
                     }
+                }
+                // 发现问题：✗ 的项目单独一块红底显示，点 × 从问题列表里删掉并立即保存
+                if !record.issueItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("发现问题")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Color(red: 0.95, green: 0.3, blue: 0.25))
+                        FlowChips(items: record.issueItems, mark: "✗", markColor: Color(red: 0.95, green: 0.3, blue: 0.25), textColor: Color(red: 1.0, green: 0.55, blue: 0.5)) { item in
+                            record.issueItems.removeAll { $0 == item }
+                            try? modelContext.save()
+                        }
+                    }
+                    .padding(10)
+                    .background(Color(red: 0.95, green: 0.3, blue: 0.25).opacity(0.12))
+                    .cornerRadius(12)
                 }
                 Button {
                     showAddItem = true
@@ -251,6 +266,20 @@ struct RecordDetailCard: View {
                         Label("下次保养 \(dateText(next))", systemImage: "calendar")
                             .font(.system(size: 13))
                             .foregroundColor(daysFromToday(next) <= 0 ? Color.racingOrange : Color.mutedText)
+                    }
+                }
+                if !record.oilBrand.isEmpty || !record.oilFilterBrand.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !record.oilBrand.isEmpty {
+                            Text("使用机油品牌：\(record.oilBrand)")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                        }
+                        if !record.oilFilterBrand.isEmpty {
+                            Text("使用机油滤芯品牌：\(record.oilFilterBrand)")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                        }
                     }
                 }
                 if !record.notes.isEmpty {
@@ -308,18 +337,27 @@ struct RecordDetailCard: View {
     }
 }
 
-/// 自动换行的标签云；传 onDelete 时每个 chip 都带删除叉，点一下回调删掉该项目
+/// 自动换行的标签云；传 onDelete 时每个 chip 都带删除叉，点一下回调删掉该项目；
+/// 传 mark 时每个 chip 前面带一个标记（如 ✓ / ✗），textColor 可改文字颜色
 struct FlowChips: View {
     let items: [String]
+    var mark: String? = nil
+    var markColor: Color = .white
+    var textColor: Color = .white
     var onDelete: ((String) -> Void)? = nil
 
     var body: some View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
                 HStack(spacing: 4) {
+                    if let mark = mark {
+                        Text(mark)
+                            .font(.system(size: 13, weight: .heavy))
+                            .foregroundColor(markColor)
+                    }
                     Text(item)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white)
+                        .foregroundColor(textColor)
                     if let onDelete = onDelete {
                         Button {
                             onDelete(item)
@@ -340,7 +378,7 @@ struct FlowChips: View {
     }
 }
 
-/// 给一条已有记录加项目：保养记录从 23 个保养项目里选，
+/// 给一条已有记录加项目：保养记录从 12 个常规保养项目里选，
 /// 维修/改装记录从原项目库里选；已经在记录里的不出现，
 /// 点一下立即加进这条记录并保存，不用再点保存；可连续加多个，点“完成”返回
 private struct AddItemToRecordView: View {
@@ -350,12 +388,12 @@ private struct AddItemToRecordView: View {
 
     @State private var searchText = ""
 
-    /// 这条记录能加的项目：保养记录从 23 个保养项目里选，
+    /// 这条记录能加的项目：保养记录从 12 个常规保养项目里选，
     /// 维修/改装记录从原项目库里选；已经在记录里的项目不出现
     private var availableItems: [String] {
         let pool: [String]
         if record.type == .maintenance {
-            pool = MaintenanceItemStore.Category.allCases.flatMap { MaintenanceItemStore.items(for: $0) }
+            pool = MaintenanceItemStore.items(for: .basic)
         } else {
             pool = CustomProjectStore.allProjects
         }
@@ -366,14 +404,14 @@ private struct AddItemToRecordView: View {
         }
     }
 
-    /// 这个项目是不是已经在记录里（保养记录里旧叫法也算已有：
-    /// 老记录存的“换机油”和保养库里的“机油更换”是同一个项目）
+    /// 这个项目是不是已经在记录里（在 items 或 issueItems 里都算已有；
+    /// 保养记录里旧叫法也算已有：老记录存的“换机油”和保养库里的“机油更换”是同一个项目）
     private func isAlreadyInRecord(_ item: String) -> Bool {
-        if record.items.contains(item) { return true }
+        if record.items.contains(item) || record.issueItems.contains(item) { return true }
         guard record.type == .maintenance,
               let legacy = Self.legacyName(of: item)
         else { return false }
-        return record.items.contains(legacy)
+        return record.items.contains(legacy) || record.issueItems.contains(legacy)
     }
 
     /// 保养项目规范名 → 老记录里可能存的旧叫法

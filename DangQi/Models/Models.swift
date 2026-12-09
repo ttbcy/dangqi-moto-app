@@ -120,12 +120,18 @@ final class ServiceRecord {
     var date: Date = Date()
     var typeRaw: String = ServiceType.maintenance.rawValue
     var items: [String] = []
+    /// 检查发现有问题的保养项目（保养页面打 ✗ 的）；旧记录默认空
+    var issueItems: [String] = []
     var cost: Double = 0
     var laborFee: Double = 0
     var mileage: Int = 0
     var nextServiceDate: Date?
     var nextServiceMileage: Int?
     var notes: String = ""
+    /// 本次保养用的机油品牌（师傅在保养页面自填，如“壳牌”）；旧记录默认空
+    var oilBrand: String = ""
+    /// 本次保养用的机油滤芯品牌（师傅在保养页面自填，如“马勒”）；旧记录默认空
+    var oilFilterBrand: String = ""
     /// 客户手写签名（PNG 图片数据，可选；客户在师傅手机上直接签名留存确认）
     var signatureData: Data?
     /// 该次保养提醒是否已完成（师傅在提醒页点“已完成提醒”后置 true）；
@@ -142,23 +148,29 @@ final class ServiceRecord {
         date: Date = Date(),
         type: ServiceType,
         items: [String] = [],
+        issueItems: [String] = [],
         cost: Double = 0,
         laborFee: Double = 0,
         mileage: Int = 0,
         nextServiceDate: Date? = nil,
         nextServiceMileage: Int? = nil,
         notes: String = "",
+        oilBrand: String = "",
+        oilFilterBrand: String = "",
         signatureData: Data? = nil
     ) {
         self.date = date
         self.typeRaw = type.rawValue
         self.items = items
+        self.issueItems = issueItems
         self.cost = cost
         self.laborFee = laborFee
         self.mileage = mileage
         self.nextServiceDate = nextServiceDate
         self.nextServiceMileage = nextServiceMileage
         self.notes = notes
+        self.oilBrand = oilBrand
+        self.oilFilterBrand = oilFilterBrand
         self.signatureData = signatureData
     }
 

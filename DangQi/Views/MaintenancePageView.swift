@@ -1,10 +1,12 @@
 import SwiftData
 import SwiftUI
 
-/// 保养页面：主界面“保养”入口，23 个保养项目唯一的出处。
-/// 两块功能：(1) 给客户做保养记录（选客户、勾基础/深度保养项目、保存）；
-/// (2) 管理保养项目清单（两类项目都能改名、新增、删除）。
-/// 这 23 个项目只在这里出现，新增记录里选维修/改装时看不到它们。
+/// 保养页面：主界面“保养”入口，常规保养项目唯一的出处。
+/// 给客户做保养记录（选客户、12 个常规保养项目每行点着检查、填总价、填机油/滤芯品牌、保存）；
+/// 每行标记三态循环：空白（还没检查）→ ✓（检查了，没问题）→ ✗（检查了，有问题）→ 空白。
+/// 总价是手动填的一个数，不按项目算；全页面只有这一个价钱入口。
+/// 12 个项目是固定清单，不再改名、新增、删除；深度保养已取消。
+/// 这 12 个项目只在这里出现，新增记录里选维修/改装时看不到它们。
 struct MaintenancePageView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -16,11 +18,11 @@ struct MaintenancePageView: View {
     @State private var selectedCustomer: Customer?
     @State private var showNewCustomerForm = false
 
-    // MARK: - 勾选项目（默认全不勾，由师傅自己勾）
-    @State private var selectedBasic: Set<String> = []
-    @State private var selectedDeep: Set<String> = []
+    // MARK: - 检查标记（三态：空白=还没检查，✓=检查了没问题，✗=检查了有问题）
+    // 默认全部空白；没检查的项目不能算“有问题”
+    @State private var checkedOK: Set<String> = []
+    @State private var checkedIssue: Set<String> = []
     @State private var basicItems: [String] = MaintenanceItemStore.items(for: .basic)
-    @State private var deepItems: [String] = MaintenanceItemStore.items(for: .deep)
 
     // MARK: - 本次信息
     @State private var mileage = ""
@@ -29,6 +31,8 @@ struct MaintenancePageView: View {
     @State private var nextServiceDate = Calendar.current.date(byAdding: .month, value: 12, to: Date()) ?? Date()
     @State private var nextServiceMileage = ""
     @State private var notes = ""
+    @State private var oilBrand = ""
+    @State private var oilFilterBrand = ""
 
     @State private var showValidationAlert = false
     @State private var validationMessage = ""
@@ -52,10 +56,43 @@ struct MaintenancePageView: View {
         return BikeDatabase.lookup(modelName: customer.bikeModel)?.oilReferenceText
     }
 
-    /// 勾中的项目，按两类顺序排（基础在前，深度在后）
+    /// 一项的检查标记
+    private enum CheckMark {
+        case unchecked, ok, issue
+    }
+
+    private func mark(of item: String) -> CheckMark {
+        if checkedOK.contains(item) { return .ok }
+        if checkedIssue.contains(item) { return .issue }
+        return .unchecked
+    }
+
+    /// 点一行循环切换：空白 → ✓ → ✗ → 空白
+    private func cycleMark(for item: String) {
+        switch mark(of: item) {
+        case .unchecked:
+            checkedOK.insert(item)
+        case .ok:
+            checkedOK.remove(item)
+            checkedIssue.insert(item)
+        case .issue:
+            checkedIssue.remove(item)
+        }
+    }
+
+    /// 已检查的项数（✓ + ✗）
+    private var checkedCount: Int {
+        checkedOK.count + checkedIssue.count
+    }
+
+    /// 打 ✓ 的项目（检查了，没问题），按常规保养清单顺序排
     private var orderedSelectedItems: [String] {
-        basicItems.filter { selectedBasic.contains($0) }
-            + deepItems.filter { selectedDeep.contains($0) }
+        basicItems.filter { checkedOK.contains($0) }
+    }
+
+    /// 打 ✗ 的项目（检查了，有问题），按常规保养清单顺序排
+    private var orderedIssueItems: [String] {
+        basicItems.filter { checkedIssue.contains($0) }
     }
 
     var body: some View {
@@ -122,48 +159,39 @@ struct MaintenancePageView: View {
                 }
             }
 
-            Section("基础保养（可多选）") {
+            Section("常规保养") {
                 if basicItems.isEmpty {
-                    Text("基础保养项目为空，去下面“管理项目”里添加。")
+                    Text("暂无常规保养项目。")
                         .font(.system(size: 14))
                         .foregroundColor(Color.mutedText)
                 }
-                FlowLayout(spacing: 8) {
-                    ForEach(basicItems, id: \.self) { item in
-                        maintenanceChip(item, selected: selectedBasic.contains(item)) {
-                            if selectedBasic.contains(item) {
-                                selectedBasic.remove(item)
-                            } else {
-                                selectedBasic.insert(item)
-                            }
+                ForEach(basicItems, id: \.self) { item in
+                    let current = mark(of: item)
+                    Button {
+                        cycleMark(for: item)
+                    } label: {
+                        HStack {
+                            Text(item)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text(current == .ok ? "✓" : current == .issue ? "✗" : "")
+                                .font(.system(size: 20, weight: .heavy))
+                                .foregroundColor(
+                                    current == .ok ? Color(red: 0.2, green: 0.75, blue: 0.4)
+                                    : current == .issue ? Color(red: 0.95, green: 0.3, blue: 0.25)
+                                    : Color.clear
+                                )
+                                .frame(width: 28)
                         }
+                        .padding(.vertical, 6)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.vertical, 4)
-                Text("已选 \(selectedBasic.count) 项")
+                Text("已检查 \(checkedCount) 项，发现问题 \(checkedIssue.count) 项")
                     .font(.system(size: 13))
                     .foregroundColor(Color.mutedText)
-            }
-
-            Section("深度保养（可多选）") {
-                if deepItems.isEmpty {
-                    Text("深度保养项目为空，去下面“管理项目”里添加。")
-                        .font(.system(size: 14))
-                        .foregroundColor(Color.mutedText)
-                }
-                FlowLayout(spacing: 8) {
-                    ForEach(deepItems, id: \.self) { item in
-                        maintenanceChip(item, selected: selectedDeep.contains(item)) {
-                            if selectedDeep.contains(item) {
-                                selectedDeep.remove(item)
-                            } else {
-                                selectedDeep.insert(item)
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-                Text("已选 \(selectedDeep.count) 项")
+                Text("点一行切换：空白是还没检查，✓ 是检查了没问题，✗ 是检查了有问题；有问题写在备注里。")
                     .font(.system(size: 13))
                     .foregroundColor(Color.mutedText)
             }
@@ -171,8 +199,8 @@ struct MaintenancePageView: View {
             Section("本次信息") {
                 TextField("本次里程（km）", text: $mileage)
                     .keyboardType(.numberPad)
-                TextField("费用（元）", text: $cost)
-                    .keyboardType(.decimalPad)
+                TextField("使用机油品牌，如 壳牌", text: $oilBrand)
+                TextField("使用机油滤芯品牌，如 马勒", text: $oilFilterBrand)
                 Toggle("设置下次保养日期", isOn: $hasNextDate)
                 if hasNextDate {
                     DatePicker("下次保养日期", selection: $nextServiceDate, displayedComponents: .date)
@@ -189,32 +217,25 @@ struct MaintenancePageView: View {
                     .lineLimit(3...)
             }
 
-            Section("管理项目") {
-                NavigationLink {
-                    MaintenanceItemManageView(category: .basic)
-                } label: {
-                    HStack {
-                        Text("基础保养项目管理")
-                            .foregroundColor(.white)
-                        Spacer()
-                        Text("\(basicItems.count) 项")
-                            .font(.system(size: 14))
-                            .foregroundColor(Color.mutedText)
-                    }
+            // 总价：全页面唯一的价钱入口，手动填，不按项目算；
+            // 单独放保存按钮上面一行，字大、带 ¥，保存前一眼就能看到、能改
+            Section {
+                HStack(spacing: 8) {
+                    Text("总价")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("¥")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(Color.racingOrange)
+                    TextField("0", text: $cost)
+                        .keyboardType(.decimalPad)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 120)
                 }
-                NavigationLink {
-                    MaintenanceItemManageView(category: .deep)
-                } label: {
-                    HStack {
-                        Text("深度保养项目管理")
-                            .foregroundColor(.white)
-                        Spacer()
-                        Text("\(deepItems.count) 项")
-                            .font(.system(size: 14))
-                            .foregroundColor(Color.mutedText)
-                    }
-                }
-                Text("两类项目都能改名、新增、删除，改完回来勾选就生效；之前已保存的保养记录里的项目名不会跟着变。这些项目只在保养页面出现，新增记录里选维修、改装时看不到。")
+                Text("这次保养一共收客户多少钱，直接填。")
                     .font(.system(size: 13))
                     .foregroundColor(Color.mutedText)
             }
@@ -267,26 +288,9 @@ struct MaintenancePageView: View {
         hideKeyboard()
     }
 
-    /// 管理项目回来后刷新两类列表，并去掉已被删/改名的已选项
+    /// 刷新常规保养项目列表（12 个项目是固定清单，正常不会变）
     private func refreshItems() {
         basicItems = MaintenanceItemStore.items(for: .basic)
-        deepItems = MaintenanceItemStore.items(for: .deep)
-        selectedBasic = selectedBasic.intersection(basicItems)
-        selectedDeep = selectedDeep.intersection(deepItems)
-    }
-
-    /// 一个保养项目多选 chip（与 ServiceRecordFormView 的 projectChip 同款式）
-    private func maintenanceChip(_ item: String, selected: Bool, toggle: @escaping () -> Void) -> some View {
-        Button(action: toggle) {
-            Text(item)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(selected ? .white : Color.mutedText)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(selected ? Color.racingOrange : Color.white.opacity(0.1))
-        .cornerRadius(16)
     }
 
     private func save() {
@@ -295,8 +299,8 @@ struct MaintenancePageView: View {
             showValidationAlert = true
             return
         }
-        if selectedBasic.isEmpty && selectedDeep.isEmpty {
-            validationMessage = "请至少勾选一个保养项目。"
+        if checkedCount == 0 {
+            validationMessage = "请至少检查一个保养项目。"
             showValidationAlert = true
             return
         }
@@ -305,12 +309,15 @@ struct MaintenancePageView: View {
             date: Date(),
             type: .maintenance,
             items: orderedSelectedItems,
+            issueItems: orderedIssueItems,
             cost: Double(cost) ?? 0,
             laborFee: 0,
             mileage: recordMileage,
             nextServiceDate: hasNextDate ? nextServiceDate : nil,
             nextServiceMileage: Int(nextServiceMileage),
-            notes: notes
+            notes: notes,
+            oilBrand: oilBrand.trimmingCharacters(in: .whitespaces),
+            oilFilterBrand: oilFilterBrand.trimmingCharacters(in: .whitespaces)
         )
         modelContext.insert(record)
         customer.records.append(record)
@@ -319,102 +326,5 @@ struct MaintenancePageView: View {
         }
         try? modelContext.save()
         dismiss()
-    }
-}
-
-/// 管理一类保养项目：改名、新增、删除（存在 UserDefaults）
-private struct MaintenanceItemManageView: View {
-    let category: MaintenanceItemStore.Category
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var items: [String]
-    @State private var showAddAlert = false
-    @State private var newName = ""
-    @State private var renamingItem: String? = nil
-    @State private var renameText = ""
-    @State private var showRenameAlert = false
-
-    init(category: MaintenanceItemStore.Category) {
-        self.category = category
-        _items = State(initialValue: MaintenanceItemStore.items(for: category))
-    }
-
-    var body: some View {
-        List {
-            Section("\(category.title)（\(items.count) 项）") {
-                ForEach(items, id: \.self) { item in
-                    HStack {
-                        Text(item)
-                            .font(.system(size: 16))
-                            .foregroundColor(.white)
-                        Spacer()
-                        Button {
-                            renamingItem = item
-                            renameText = item
-                            showRenameAlert = true
-                        } label: {
-                            Image(systemName: "pencil")
-                                .foregroundColor(Color.racingOrange)
-                        }
-                        .buttonStyle(.plain)
-                        Button(role: .destructive) {
-                            MaintenanceItemStore.remove(item, from: category)
-                            items = MaintenanceItemStore.items(for: category)
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundColor(.red)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .listRowBackground(Color.cardBackground)
-                }
-            }
-            Section {
-                Button {
-                    showAddAlert = true
-                } label: {
-                    Label("添加项目", systemImage: "plus.circle.fill")
-                        .foregroundColor(Color.racingOrange)
-                }
-            }
-            Section {
-                Text("改名、删除只影响以后做保养记录时的可选项目，之前已保存的保养记录里的项目名不会跟着变。")
-                    .font(.system(size: 13))
-                    .foregroundColor(Color.mutedText)
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color.garageBackground)
-        .navigationTitle("\(category.title)项目管理")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { dismiss() }
-            }
-        }
-        .alert("添加项目", isPresented: $showAddAlert) {
-            TextField("项目名称", text: $newName)
-            Button("添加") {
-                MaintenanceItemStore.add(newName, to: category)
-                newName = ""
-                items = MaintenanceItemStore.items(for: category)
-            }
-            Button("取消", role: .cancel) { newName = "" }
-        } message: {
-            Text("新项目会加到\(category.title)列表末尾，以后做保养记录都能直接勾选。")
-        }
-        .alert("改名", isPresented: $showRenameAlert) {
-            TextField("项目名称", text: $renameText)
-            Button("保存") {
-                if let original = renamingItem {
-                    MaintenanceItemStore.rename(original, to: renameText, in: category)
-                }
-                renamingItem = nil
-                items = MaintenanceItemStore.items(for: category)
-            }
-            Button("取消", role: .cancel) { renamingItem = nil }
-        } message: {
-            Text("改名后，之前已保存的保养记录里的旧项目名不会跟着变。")
-        }
     }
 }

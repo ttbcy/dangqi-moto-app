@@ -113,7 +113,8 @@ struct OrangeButtonStyle: ButtonStyle {
 
 // MARK: - 分享文案与一键分享
 
-/// 服务记录分享文本：保养/维修列项目，改装列改件（含品牌、数量、单价、工时费、小计）
+/// 服务记录分享文本：保养列项目（✓ 没问题、✗ 有问题，有问题的再单列一行“发现问题”）、
+/// 总价行叫“总价”且只出现一次；维修列项目，改装列改件（含品牌、数量、单价、工时费、小计）
 func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String {
     var lines: [String] = []
     let kind = record.type == .modification ? "改装清单" : (record.type == .maintenance ? "保养清单" : "维修清单")
@@ -134,11 +135,35 @@ func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String
         lines.append("共 \(record.parts.count) 个改件，改件合计 \(moneyText(record.partsTotal))")
         lines.append("工时合计 \(moneyText(record.partsLaborTotal + record.laborFee))")
     } else {
-        for item in record.items {
-            lines.append("· \(item)")
+        if record.type == .maintenance {
+            // 保养记录：✓ 是检查了没问题，✗ 是检查了有问题；有问题的单独列一行让客户一眼看到
+            for item in record.items {
+                lines.append("· \(item) ✓")
+            }
+            for item in record.issueItems {
+                lines.append("· \(item) ✗")
+            }
+            if !record.issueItems.isEmpty {
+                lines.append("发现问题：\(record.issueItems.joined(separator: "、"))")
+            }
+        } else {
+            for item in record.items {
+                lines.append("· \(item)")
+            }
+        }
+        if !record.oilBrand.isEmpty {
+            lines.append("使用机油品牌：\(record.oilBrand)")
+        }
+        if !record.oilFilterBrand.isEmpty {
+            lines.append("使用机油滤芯品牌：\(record.oilFilterBrand)")
         }
         lines.append("本次里程：\(record.mileage) km")
-        lines.append("费用：\(moneyText(record.cost))")
+        // 保养记录的总价行叫“总价”；维修记录保持“费用”不动
+        if record.type == .maintenance {
+            lines.append("总价：\(moneyText(record.cost))")
+        } else {
+            lines.append("费用：\(moneyText(record.cost))")
+        }
         if let next = record.nextServiceDate {
             lines.append("下次保养：\(dateText(next))")
         }
@@ -149,7 +174,11 @@ func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String
             lines.append("备注：\(record.notes)")
         }
     }
-    lines.append("总计 \(moneyText(record.total))")
+    // 保养记录的总价已经在上面写过一次，这里不再重复；
+    // 维修/改装记录保持原来的“总计”行不动
+    if record.type != .maintenance {
+        lines.append("总计 \(moneyText(record.total))")
+    }
     return lines.joined(separator: "\n")
 }
 
