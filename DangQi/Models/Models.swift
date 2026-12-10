@@ -122,6 +122,10 @@ final class ServiceRecord {
     var items: [String] = []
     /// 检查发现有问题的保养项目（保养页面打 ✗ 的）；旧记录默认空
     var issueItems: [String] = []
+    /// 改装/维修项目每项的配件费用（项目名 → 金额）；旧记录默认空
+    var itemPartsCosts: [String: Double] = [:]
+    /// 改装/维修项目每项的工时费（项目名 → 金额）；旧记录默认空
+    var itemLaborFees: [String: Double] = [:]
     var cost: Double = 0
     var laborFee: Double = 0
     var mileage: Int = 0
@@ -149,6 +153,8 @@ final class ServiceRecord {
         type: ServiceType,
         items: [String] = [],
         issueItems: [String] = [],
+        itemPartsCosts: [String: Double] = [:],
+        itemLaborFees: [String: Double] = [:],
         cost: Double = 0,
         laborFee: Double = 0,
         mileage: Int = 0,
@@ -163,6 +169,8 @@ final class ServiceRecord {
         self.typeRaw = type.rawValue
         self.items = items
         self.issueItems = issueItems
+        self.itemPartsCosts = itemPartsCosts
+        self.itemLaborFees = itemLaborFees
         self.cost = cost
         self.laborFee = laborFee
         self.mileage = mileage
@@ -188,11 +196,24 @@ final class ServiceRecord {
         parts.reduce(0) { $0 + $1.laborFee }
     }
 
-    /// 本次总费用：改装 = 改件合计 + 各改件工时费（+ 旧版整单工时费，兼容 v1.0 数据）；
-    /// 保养/维修 = 费用
+    /// 改装/维修项目配件费用合计（每项小项目单独填的配件费之和）
+    var itemPartsCostsTotal: Double {
+        itemPartsCosts.values.reduce(0, +)
+    }
+
+    /// 改装/维修项目工时费合计（每项小项目单独填的工时费之和）
+    var itemLaborFeesTotal: Double {
+        itemLaborFees.values.reduce(0, +)
+    }
+
+    /// 本次总费用：改装 = 各项目配件费 + 各项目工时费 + 改件合计 + 各改件工时费（+ 旧版整单工时费，兼容 v1.0 数据）；
+    /// 维修 = 费用（整单）+ 各项目配件费 + 各项目工时费；保养 = 费用
     var total: Double {
         if type == .modification {
-            return partsTotal + partsLaborTotal + laborFee
+            return itemPartsCostsTotal + itemLaborFeesTotal + partsTotal + partsLaborTotal + laborFee
+        }
+        if type == .repair {
+            return cost + itemPartsCostsTotal + itemLaborFeesTotal
         }
         return cost
     }

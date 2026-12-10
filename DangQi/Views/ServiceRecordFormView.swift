@@ -17,6 +17,8 @@ struct ServiceRecordFormView: View {
         if let record = record {
             _type = State(initialValue: record.type)
             _selectedItems = State(initialValue: Set(record.items))
+            _itemPartsCosts = State(initialValue: record.itemPartsCosts.mapValues { $0 > 0 ? String(format: "%g", $0) : "" })
+            _itemLaborFees = State(initialValue: record.itemLaborFees.mapValues { $0 > 0 ? String(format: "%g", $0) : "" })
             _date = State(initialValue: record.date)
             _cost = State(initialValue: record.cost > 0 ? String(format: "%g", record.cost) : "")
             _mileage = State(initialValue: record.mileage > 0 ? "\(record.mileage)" : "")
@@ -30,6 +32,10 @@ struct ServiceRecordFormView: View {
 
     @State private var type: ServiceType = .repair
     @State private var selectedItems: Set<String> = []
+    /// 改装/维修每项小项目的配件费用（项目名 → 金额文字，TextField 绑定用 String）
+    @State private var itemPartsCosts: [String: String] = [:]
+    /// 改装/维修每项小项目的工时费（项目名 → 金额文字）
+    @State private var itemLaborFees: [String: String] = [:]
     @State private var projectOptions: [String] = CustomProjectStore.allProjects
     @State private var showAddProject = false
     @State private var newProjectName = ""
@@ -53,16 +59,34 @@ struct ServiceRecordFormView: View {
         draftParts.reduce(0) { $0 + (Double($1.laborFee) ?? 0) }
     }
 
+    /// 已选项目配件费用合计（只算当前选中的项目）
+    private var selectedItemPartsTotal: Double {
+        selectedItems.reduce(0) { $0 + (Double(itemPartsCosts[$1] ?? "") ?? 0) }
+    }
+
+    /// 已选项目工时费合计（只算当前选中的项目）
+    private var selectedItemLaborTotal: Double {
+        selectedItems.reduce(0) { $0 + (Double(itemLaborFees[$1] ?? "") ?? 0) }
+    }
+
     private var recordTotal: Double {
         if type == .modification {
-            return partsTotal + partsLaborTotal
+            return selectedItemPartsTotal + selectedItemLaborTotal + partsTotal + partsLaborTotal
         }
-        return Double(cost) ?? 0
+        // 维修：整单费用 + 各项目配件费 + 各项目工时费
+        return (Double(cost) ?? 0) + selectedItemPartsTotal + selectedItemLaborTotal
     }
 
     private var isValid: Bool {
         if type == .modification {
-            return draftParts.contains { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            // 改装：至少要有一个改件，或至少一个已选项目填了配件费/工时费
+            if draftParts.contains(where: { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                return true
+            }
+            return selectedItems.contains { item in
+                (Double(itemPartsCosts[item] ?? "") ?? 0) > 0
+                    || (Double(itemLaborFees[item] ?? "") ?? 0) > 0
+            }
         }
         return !selectedItems.isEmpty || !(cost.trimmingCharacters(in: .whitespaces).isEmpty)
     }
@@ -106,6 +130,50 @@ struct ServiceRecordFormView: View {
                 draftParts[index] = newValue
             }
         )
+    }
+
+    /// 改装项目配件费用的安全绑定（按项目名查字典；取消选中后字典里还留着，再选回来价格还在）
+    private func itemPartsCostBinding(for item: String) -> Binding<String> {
+        Binding(
+            get: { itemPartsCosts[item] ?? "" },
+            set: { itemPartsCosts[item] = $0 }
+        )
+    }
+
+    /// 改装项目工时费的安全绑定（同上）
+    private func itemLaborFeeBinding(for item: String) -> Binding<String> {
+        Binding(
+            get: { itemLaborFees[item] ?? "" },
+            set: { itemLaborFees[item] = $0 }
+        )
+    }
+
+    /// 已选的改装项目，按项目库顺序排（顺序稳定，不随点选顺序乱跳）
+    private var orderedSelectedItems: [String] {
+        projectOptions.filter { selectedItems.contains($0) }
+            + selectedItems.filter { !projectOptions.contains($0) }.sorted()
+    }
+
+    /// 保存用的项目配件费字典：只保留当前选中的项目（维修和改装都存）
+    private var savedItemPartsCosts: [String: Double] {
+        var result: [String: Double] = [:]
+        for item in selectedItems {
+            if let value = Double(itemPartsCosts[item] ?? ""), value > 0 {
+                result[item] = value
+            }
+        }
+        return result
+    }
+
+    /// 保存用的项目工时费字典（同上）
+    private var savedItemLaborFees: [String: Double] {
+        var result: [String: Double] = [:]
+        for item in selectedItems {
+            if let value = Double(itemLaborFees[item] ?? ""), value > 0 {
+                result[item] = value
+            }
+        }
+        return result
     }
 
     private func deletePart(id: UUID) {
@@ -208,6 +276,62 @@ struct ServiceRecordFormView: View {
                     }
                 }
                 .padding(.vertical, 4)
+                // 改装/维修：每个已选的小项目单独填配件费用和工时费
+                if !selectedItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("已选项目费用")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Color.mutedText)
+                        ForEach(orderedSelectedItems, id: \.self) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(item)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(.white)
+                                HStack(spacing: 12) {
+                                    HStack(spacing: 4) {
+                                        Text("配件")
+                                            .font(.system(size: 14))
+                                            .foregroundColor(Color.mutedText)
+                                        TextField("0", text: itemPartsCostBinding(for: item))
+                                            .keyboardType(.decimalPad)
+                                            .font(.system(size: 15))
+                                            .foregroundColor(.white)
+                                            .multilineTextAlignment(.trailing)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 6)
+                                            .background(Color.white.opacity(0.08))
+                                            .cornerRadius(8)
+                                    }
+                                    HStack(spacing: 4) {
+                                        Text("工时")
+                                            .font(.system(size: 14))
+                                            .foregroundColor(Color.mutedText)
+                                        TextField("0", text: itemLaborFeeBinding(for: item))
+                                            .keyboardType(.decimalPad)
+                                            .font(.system(size: 15))
+                                            .foregroundColor(.white)
+                                            .multilineTextAlignment(.trailing)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 6)
+                                            .background(Color.white.opacity(0.08))
+                                            .cornerRadius(8)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        HStack {
+                            Text("项目费用合计")
+                                .font(.system(size: 14))
+                                .foregroundColor(Color.mutedText)
+                            Spacer()
+                            Text(moneyText(selectedItemPartsTotal + selectedItemLaborTotal))
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(Color.racingOrange)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
                 Button {
                     showAddProject = true
                 } label: {
@@ -325,7 +449,7 @@ struct ServiceRecordFormView: View {
         .alert("请填写完整", isPresented: $showValidationAlert) {
             Button("好", role: .cancel) {}
         } message: {
-            Text(type == .modification ? "改装至少要添加一个改件。" : "请至少选择一个项目或填写费用。")
+            Text(type == .modification ? "改装至少要添加一个改件，或给已选项目填配件费/工时费。" : "请至少选择一个项目或填写费用。")
         }
     }
 
@@ -430,6 +554,8 @@ struct ServiceRecordFormView: View {
             record.date = date
             record.typeRaw = type.rawValue
             record.items = Array(selectedItems)
+            record.itemPartsCosts = savedItemPartsCosts
+            record.itemLaborFees = savedItemLaborFees
             record.cost = Double(cost) ?? 0
             record.mileage = recordMileage
             record.nextServiceDate = hasNextDate ? nextServiceDate : nil
@@ -463,6 +589,8 @@ struct ServiceRecordFormView: View {
             date: date,
             type: type,
             items: Array(selectedItems),
+            itemPartsCosts: savedItemPartsCosts,
+            itemLaborFees: savedItemLaborFees,
             cost: Double(cost) ?? 0,
             laborFee: 0,
             mileage: recordMileage,

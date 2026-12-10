@@ -124,6 +124,22 @@ func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String
     lines.append("日期：\(dateText(record.date))")
     lines.append("----------------")
     if record.type == .modification {
+        // 改装项目：每项小项目单独的配件费和工时费
+        if !record.items.isEmpty {
+            for item in record.items.sorted() {
+                let partsCost = record.itemPartsCosts[item] ?? 0
+                let laborFee = record.itemLaborFees[item] ?? 0
+                if partsCost > 0 || laborFee > 0 {
+                    lines.append("\(item)  配件 \(moneyText(partsCost))  工时 \(moneyText(laborFee))")
+                } else {
+                    lines.append("\(item)")
+                }
+            }
+            if !record.itemPartsCosts.isEmpty || !record.itemLaborFees.isEmpty {
+                lines.append("项目费用合计 \(moneyText(record.itemPartsCostsTotal + record.itemLaborFeesTotal))")
+            }
+            lines.append("----------------")
+        }
         for part in record.parts {
             var line = "\(part.name) · \(part.brand.isEmpty ? "未注明品牌" : part.brand) ×\(part.quantity)  单价 \(moneyText(part.unitPrice))  小计 \(moneyText(part.subtotal))"
             if part.laborFee > 0 {
@@ -131,9 +147,11 @@ func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String
             }
             lines.append(line)
         }
-        lines.append("----------------")
-        lines.append("共 \(record.parts.count) 个改件，改件合计 \(moneyText(record.partsTotal))")
-        lines.append("工时合计 \(moneyText(record.partsLaborTotal + record.laborFee))")
+        if !record.parts.isEmpty {
+            lines.append("----------------")
+            lines.append("共 \(record.parts.count) 个改件，改件合计 \(moneyText(record.partsTotal))")
+            lines.append("工时合计 \(moneyText(record.partsLaborTotal + record.laborFee))")
+        }
     } else {
         if record.type == .maintenance {
             // 保养记录：✓ 是检查了没问题，✗ 是检查了有问题；有问题的单独列一行让客户一眼看到
@@ -147,8 +165,18 @@ func serviceRecordShareText(customer: Customer, record: ServiceRecord) -> String
                 lines.append("发现问题：\(record.issueItems.joined(separator: "、"))")
             }
         } else {
-            for item in record.items {
-                lines.append("· \(item)")
+            // 维修：每项小项目单独的配件费和工时费
+            for item in record.items.sorted() {
+                let partsCost = record.itemPartsCosts[item] ?? 0
+                let laborFee = record.itemLaborFees[item] ?? 0
+                if partsCost > 0 || laborFee > 0 {
+                    lines.append("· \(item)  配件 \(moneyText(partsCost))  工时 \(moneyText(laborFee))")
+                } else {
+                    lines.append("· \(item)")
+                }
+            }
+            if !record.itemPartsCosts.isEmpty || !record.itemLaborFees.isEmpty {
+                lines.append("项目费用合计 \(moneyText(record.itemPartsCostsTotal + record.itemLaborFeesTotal))")
             }
         }
         if !record.oilBrand.isEmpty {

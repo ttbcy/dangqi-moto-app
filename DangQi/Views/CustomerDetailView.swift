@@ -227,7 +227,44 @@ struct RecordDetailCard: View {
                 if !record.items.isEmpty {
                     FlowChips(items: record.items, mark: "✓", markColor: Color(red: 0.2, green: 0.75, blue: 0.4)) { item in
                         record.items.removeAll { $0 == item }
+                        record.itemPartsCosts.removeValue(forKey: item)
+                        record.itemLaborFees.removeValue(forKey: item)
                         try? modelContext.save()
+                    }
+                }
+                // 改装/维修项目费用：每项小项目的配件费和工时费
+                if (record.type == .modification || record.type == .repair) && (!record.itemPartsCosts.isEmpty || !record.itemLaborFees.isEmpty) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("项目费用")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                        ForEach(record.items.sorted(), id: \.self) { item in
+                            let partsCost = record.itemPartsCosts[item] ?? 0
+                            let laborFee = record.itemLaborFees[item] ?? 0
+                            if partsCost > 0 || laborFee > 0 {
+                                HStack {
+                                    Text(item)
+                                        .font(.system(size: 13))
+                                        .foregroundColor(Color.mutedText)
+                                    Spacer()
+                                    Text("配件 \(moneyText(partsCost))")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(Color.mutedText)
+                                    Text("工时 \(moneyText(laborFee))")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(Color.mutedText)
+                                }
+                            }
+                        }
+                        HStack {
+                            Text("项目费用合计")
+                                .font(.system(size: 13))
+                                .foregroundColor(Color.mutedText)
+                            Spacer()
+                            Text(moneyText(record.itemPartsCostsTotal + record.itemLaborFeesTotal))
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(Color.racingOrange)
+                        }
                     }
                 }
                 // 发现问题：✗ 的项目单独一块红底显示，点 × 从问题列表里删掉并立即保存
