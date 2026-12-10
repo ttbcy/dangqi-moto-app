@@ -50,6 +50,29 @@ struct MaintenancePageView: View {
         }
     }
 
+    /// 最近活动的 3 位客户：按“最近建档或最近一次服务”排，搜框空着时显示，点一下直接选。
+    /// “修改”以最近一条服务记录的日期为准；新客户用建档时间。
+    private var recentCustomers: [Customer] {
+        Array(customers.sorted { lastActivity(of: $0) > lastActivity(of: $1) }.prefix(3))
+    }
+
+    /// 一位客户的最近活动时间：建档时间和最近一次服务日期里较晚的那个
+    private func lastActivity(of customer: Customer) -> Date {
+        max(customer.createdAt, customer.lastServiceDate ?? .distantPast)
+    }
+
+    /// 最近活动的相对时间：今天 / 昨天 / M月d日
+    private func relativeActivityText(for customer: Customer) -> String {
+        let date = lastActivity(of: customer)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "今天" }
+        if calendar.isDateInYesterday(date) { return "昨天" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日"
+        return formatter.string(from: date)
+    }
+
     /// 该客户车型的保养机油参考（数据库查到时显示）
     private var oilReference: String? {
         guard let customer = selectedCustomer else { return nil }
@@ -124,7 +147,37 @@ struct MaintenancePageView: View {
                     }
                 } else {
                     TextField("搜客户：姓名 / 电话 / 车牌 / 车型", text: $customerSearchText)
-                    if !customerSearchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if customerSearchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        // 搜框空着时：显示最近建档 / 修改过的 3 位客户，点一下直接选，不用搜
+                        if !recentCustomers.isEmpty {
+                            Text("最近")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(Color.mutedText)
+                                .padding(.top, 4)
+                            ForEach(recentCustomers) { recent in
+                                Button {
+                                    select(customer: recent)
+                                } label: {
+                                    HStack {
+                                        Text(recent.displayName)
+                                            .font(.system(size: 15, weight: .bold))
+                                            .foregroundColor(.white)
+                                        Text("\(recent.bikeModel) · \(recent.plate)")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(Color.mutedText)
+                                        Spacer()
+                                        Text(relativeActivityText(for: recent))
+                                            .font(.system(size: 12))
+                                            .foregroundColor(Color.mutedText)
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(Color.mutedText)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    } else {
                         if filteredCustomers.isEmpty {
                             Text("没找到这个客户，先点下方“新建客户”建档。")
                                 .font(.system(size: 13))
