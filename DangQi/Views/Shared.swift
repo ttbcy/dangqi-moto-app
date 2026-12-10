@@ -282,10 +282,15 @@ struct WeChatShareButton<Label: View>: View {
     }
 }
 
-/// 一键分享：两个操作——复制文字 / 微信分享（系统分享框，不接微信 SDK）
+/// 一键分享：三个操作——文字分享（复制文字）/ 图片分享（生成清单图）/ 微信分享（系统分享框，不接微信 SDK）
 struct ShareButtonsView: View {
     let text: String
+    var customer: Customer? = nil
+    var record: ServiceRecord? = nil
     @State private var showCopiedAlert = false
+    @State private var shareImage: UIImage? = nil
+    @State private var showImageShareSheet = false
+    @State private var showImageErrorAlert = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -294,17 +299,35 @@ struct ShareButtonsView: View {
                     UIPasteboard.general.string = text
                     showCopiedAlert = true
                 } label: {
-                    Label("复制文字", systemImage: "doc.on.doc")
-                        .font(.system(size: 16, weight: .bold))
+                    Label("文字分享", systemImage: "doc.on.doc")
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
                         .background(Color.white.opacity(0.12))
                         .cornerRadius(12)
                 }
+                Button {
+                    guard let record = record else { return }
+                    if let image = renderShareCardImage(customer: customer, record: record) {
+                        shareImage = image
+                        showImageShareSheet = true
+                    } else {
+                        showImageErrorAlert = true
+                    }
+                } label: {
+                    Label("图片分享", systemImage: "photo")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.racingOrange)
+                        .cornerRadius(12)
+                }
+                .disabled(record == nil)
                 WeChatShareButton(text: text) {
                     Label("微信分享", systemImage: "square.and.arrow.up")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
@@ -312,7 +335,7 @@ struct ShareButtonsView: View {
                         .cornerRadius(12)
                 }
             }
-            Text("点微信分享后，在分享框里选微信、再选联系人发过去（不会再跳到短信）。")
+            Text("文字分享复制清单文字；图片分享生成清单图片，可存相册或发微信；微信分享在分享框里选微信、再选联系人发过去（不会再跳到短信）。")
                 .font(.system(size: 12))
                 .foregroundColor(Color.mutedText)
         }
@@ -320,6 +343,221 @@ struct ShareButtonsView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("清单文字已复制到剪贴板，可以粘贴发给客户。")
+        }
+        .alert("生成图片失败", isPresented: $showImageErrorAlert) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("清单图片生成失败，请重试。")
+        }
+        .sheet(isPresented: $showImageShareSheet) {
+            if let image = shareImage {
+                ImageShareSheet(image: image) {
+                    showImageShareSheet = false
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 图片分享卡片（深炭黑 + 竞速橙，与网页预览的分享图片一致）
+
+/// 分享图片卡片：把一条服务记录渲染成一张深底橙字清单图，供 ImageRenderer 转成 UIImage 分享。
+/// 宽度固定 540pt，渲染时 scale 2.0 出 1080px 宽图；高度随内容自适应。
+struct ShareCardView: View {
+    var customer: Customer? = nil
+    let record: ServiceRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 店名 + 清单类型
+            VStack(alignment: .leading, spacing: 4) {
+                Text("荡骑机车工作室")
+                    .font(.system(size: 30, weight: .heavy))
+                    .foregroundColor(Color.racingOrange)
+                Text(kindText)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            Divider().background(Color.white.opacity(0.25))
+            // 客户 + 日期
+            if let customer = customer {
+                Text("客户：\(customer.displayName)")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                Text("车型：\(customer.bikeModel)\(customer.plate.isEmpty ? "" : " · 车牌 \(customer.plate)")")
+                    .font(.system(size: 16))
+                    .foregroundColor(Color(white: 0.85))
+            }
+            Text("日期：\(dateText(record.date))")
+                .font(.system(size: 16))
+                .foregroundColor(Color(white: 0.85))
+            Divider().background(Color.white.opacity(0.25))
+            // 项目/改件
+            cardBody
+            // 总计
+            Divider().background(Color.white.opacity(0.25))
+            HStack {
+                Text("总计")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Text(moneyText(record.total))
+                    .font(.system(size: 30, weight: .heavy))
+                    .foregroundColor(Color.racingOrange)
+            }
+        }
+        .padding(28)
+        .frame(width: 540, alignment: .leading)
+        .background(Color(red: 0.10, green: 0.10, blue: 0.11))
+    }
+
+    private var kindText: String {
+        record.type == .modification ? "改装清单" : (record.type == .maintenance ? "保养清单" : "维修清单")
+    }
+
+    @ViewBuilder
+    private var cardBody: some View {
+        if record.type == .modification {
+            // 改装项目费用
+            ForEach(record.items.sorted(), id: \.self) { item in
+                let partsCost = record.itemPartsCosts[item] ?? 0
+                let laborFee = record.itemLaborFees[item] ?? 0
+                if partsCost > 0 || laborFee > 0 {
+                    HStack {
+                        Text(item).font(.system(size: 17)).foregroundColor(.white)
+                        Spacer()
+                        Text("配件 \(moneyText(partsCost))").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                        Text("工时 \(moneyText(laborFee))").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                    }
+                } else {
+                    Text("· \(item)").font(.system(size: 17)).foregroundColor(.white)
+                }
+            }
+            if !record.itemPartsCosts.isEmpty || !record.itemLaborFees.isEmpty {
+                HStack {
+                    Text("项目费用合计").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                    Spacer()
+                    Text(moneyText(record.itemPartsCostsTotal + record.itemLaborFeesTotal)).font(.system(size: 16, weight: .bold)).foregroundColor(Color.racingOrange)
+                }
+            }
+            ForEach(record.parts) { part in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(part.name) · \(part.brand.isEmpty ? "未注明品牌" : part.brand) ×\(part.quantity)")
+                        .font(.system(size: 16)).foregroundColor(.white)
+                    HStack {
+                        Text("单价 \(moneyText(part.unitPrice))  小计 \(moneyText(part.subtotal))")
+                            .font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+                        Spacer()
+                        if part.laborFee > 0 {
+                            Text("工时 \(moneyText(part.laborFee))").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+                        }
+                    }
+                }
+            }
+            if !record.parts.isEmpty {
+                HStack {
+                    Text("共 \(record.parts.count) 个改件，改件合计").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                    Spacer()
+                    Text(moneyText(record.partsTotal)).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                }
+                HStack {
+                    Text("工时合计").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                    Spacer()
+                    Text(moneyText(record.partsLaborTotal + record.laborFee)).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                }
+            }
+        } else if record.type == .maintenance {
+            // 保养项目：✓ 检查了没问题，✗ 检查了有问题
+            ForEach(record.items, id: \.self) { item in
+                Text("· \(item) ✓").font(.system(size: 17)).foregroundColor(.white)
+            }
+            ForEach(record.issueItems, id: \.self) { item in
+                Text("· \(item) ✗").font(.system(size: 17)).foregroundColor(Color(red: 1.0, green: 0.55, blue: 0.5))
+            }
+            if !record.issueItems.isEmpty {
+                Text("发现问题：\(record.issueItems.joined(separator: "、"))")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(Color(red: 0.95, green: 0.3, blue: 0.25))
+            }
+            if !record.oilBrand.isEmpty {
+                Text("使用机油品牌：\(record.oilBrand)").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+            }
+            if !record.oilFilterBrand.isEmpty {
+                Text("使用机油滤芯品牌：\(record.oilFilterBrand)").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+            }
+            Text("本次里程：\(record.mileage) km").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+        } else {
+            // 维修项目：每项小项目的配件费和工时费
+            ForEach(record.items.sorted(), id: \.self) { item in
+                let partsCost = record.itemPartsCosts[item] ?? 0
+                let laborFee = record.itemLaborFees[item] ?? 0
+                if partsCost > 0 || laborFee > 0 {
+                    HStack {
+                        Text(item).font(.system(size: 17)).foregroundColor(.white)
+                        Spacer()
+                        Text("配件 \(moneyText(partsCost))").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                        Text("工时 \(moneyText(laborFee))").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                    }
+                } else {
+                    Text("· \(item)").font(.system(size: 17)).foregroundColor(.white)
+                }
+            }
+            if !record.itemPartsCosts.isEmpty || !record.itemLaborFees.isEmpty {
+                HStack {
+                    Text("项目费用合计").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                    Spacer()
+                    Text(moneyText(record.itemPartsCostsTotal + record.itemLaborFeesTotal)).font(.system(size: 16, weight: .bold)).foregroundColor(Color.racingOrange)
+                }
+            }
+            if !record.oilBrand.isEmpty {
+                Text("使用机油品牌：\(record.oilBrand)").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+            }
+            if !record.oilFilterBrand.isEmpty {
+                Text("使用机油滤芯品牌：\(record.oilFilterBrand)").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+            }
+            Text("本次里程：\(record.mileage) km").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+            HStack {
+                Text("费用").font(.system(size: 16)).foregroundColor(Color(white: 0.85))
+                Spacer()
+                Text(moneyText(record.cost)).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+            }
+        }
+        if let next = record.nextServiceDate {
+            Text("下次保养：\(dateText(next))").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+        }
+        if !record.notes.isEmpty {
+            Text("备注：\(record.notes)").font(.system(size: 15)).foregroundColor(Color(white: 0.85))
+        }
+    }
+}
+
+/// 把分享卡片渲染成 UIImage（供图片分享用）。iOS 16+ 的 ImageRenderer，主线程调用。
+@MainActor
+func renderShareCardImage(customer: Customer?, record: ServiceRecord) -> UIImage? {
+    let renderer = ImageRenderer(content: ShareCardView(customer: customer, record: record))
+    renderer.scale = 2.0
+    return renderer.uiImage
+}
+
+/// 图片分享弹窗：UIActivityViewController 封装，分享一张 UIImage（可存相册、发微信等）。
+struct ImageShareSheet: UIViewControllerRepresentable {
+    let image: UIImage
+    var onDismiss: (() -> Void)? = nil
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            onDismiss?()
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {
+        // iPad 上分享框以气泡形式弹出，需要锚点，否则会闪退
+        if let popover = uiViewController.popoverPresentationController, popover.sourceView == nil {
+            popover.sourceView = uiViewController.view
+            popover.sourceRect = CGRect(x: uiViewController.view.bounds.midX, y: uiViewController.view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
         }
     }
 }

@@ -105,7 +105,7 @@ struct PartsListView: View {
                     }
                 }
 
-                ShareButtonsView(text: shareText)
+                ShareButtonsView(text: shareText, customer: customer, record: record)
             }
             .padding(16)
         }
