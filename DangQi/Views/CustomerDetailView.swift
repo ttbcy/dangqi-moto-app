@@ -339,11 +339,9 @@ struct RecordDetailCard: View {
                             .cornerRadius(8)
                     }
                 }
-                // 保养/维修清单一键分享（复制文字 / 微信分享）
-                if record.type != .modification {
-                    Divider().background(Color.white.opacity(0.12))
-                    ShareButtonsView(text: serviceRecordShareText(customer: customer, record: record))
-                }
+                // 清单一键分享（复制文字 / 微信分享）：保养、维修、改装记录都有
+                Divider().background(Color.white.opacity(0.12))
+                ShareButtonsView(text: serviceRecordShareText(customer: customer, record: record))
                 // 改装清单摘要
                 if record.type == .modification && !record.parts.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
